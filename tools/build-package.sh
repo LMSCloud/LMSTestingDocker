@@ -10,7 +10,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # Default values
 KOHA_VERSION=""
 KOHA_BRANCH=""
-BUILDER_IMAGE="${LMS_BUILDER_IMAGE:-ghcr.io/lmscloudpauld/koha-builder:v1.1.0}"
+BUILDER_IMAGE="${LMS_BUILDER_IMAGE:-ghcr.io/lmscloudpauld/koha-builder:v1.2.0}"
 LMSC_SYNC_REPO="${LMSC_SYNC_REPO:-}"
 OUTPUT_DIR="${PROJECT_ROOT}/out/debian"
 
