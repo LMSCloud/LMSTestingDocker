@@ -108,9 +108,20 @@ echo "Source repo: ${LMSC_SYNC_REPO}"
 echo "Output dir: ${OUTPUT_DIR}"
 echo ""
 
-# Pull builder image if needed
+# Refresh the builder image, but fall back to a local copy when the registry
+# is unreachable or the stored ghcr credential has expired (a stale token turns
+# even an anonymous-looking pull into a 403). Same offline posture as Phase B's
+# KTD clone cache: warn, and only fail if there is nothing local to use.
 echo "Pulling builder image..."
-docker pull "${BUILDER_IMAGE}"
+if ! docker pull "${BUILDER_IMAGE}"; then
+    if docker image inspect "${BUILDER_IMAGE}" >/dev/null 2>&1; then
+        echo "WARNING: could not pull ${BUILDER_IMAGE}; using the local copy" >&2
+    else
+        echo "Error: could not pull ${BUILDER_IMAGE} and no local copy exists" >&2
+        echo "Log in to the registry (docker login ghcr.io) or set LMS_BUILDER_IMAGE" >&2
+        exit 1
+    fi
+fi
 
 # The script that runs inside the builder container. Written as a heredoc
 # so we can keep the entire build pipeline in one file; ${PROJECT_ROOT}-side
