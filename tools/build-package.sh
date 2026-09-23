@@ -97,6 +97,7 @@ fi
 mkdir -p "${OUTPUT_DIR}"
 rm -f "${OUTPUT_DIR}"/*.deb \
       "${OUTPUT_DIR}"/*.changes \
+      "${OUTPUT_DIR}"/*.buildinfo \
       "${OUTPUT_DIR}"/*.tar.gz \
       "${OUTPUT_DIR}"/*.dsc
 
