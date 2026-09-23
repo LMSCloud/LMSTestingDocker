@@ -143,31 +143,25 @@ echo "=========================================="
 BUILD_DIR=$(mktemp -d)
 echo "[1/6] Created build directory: ${BUILD_DIR}"
 
-# Copy repo to writable location in expected structure
-echo "[2/6] Copying repository to build directory..."
-mkdir -p ${BUILD_DIR}/workspace
-cp -r /workspace/. ${BUILD_DIR}/workspace/
+# Materialise the requested branch as a fresh clone that shares the host
+# repo's object store (--shared: alternates into /workspace/.git, nothing is
+# copied). Only the committed tree gets checked out, so this is a few hundred
+# MB instead of the full working copy with .git, node_modules and yarn/cypress
+# output (15 GB+, which overflowed the Docker VM's disk). It also means
+# tracked-but-uncommitted edits in the host checkout cannot leak into a .deb
+# that claims to be a specific commit. The bind mount must stay in place for
+# the whole build: the alternates file points at it.
+echo "[2/6] Cloning branch ${KOHA_BRANCH} into build directory..."
+git config --global --add safe.directory /workspace
+git clone --quiet --shared --no-tags --branch "${KOHA_BRANCH}" /workspace ${BUILD_DIR}/workspace
 cd ${BUILD_DIR}/workspace
-echo "    Copied $(du -sh . | cut -f1)"
-
-# Remove untracked + ignored artifacts (e.g. stale yarn-built dist files in
-# koha-tmpl/{opac,intranet}-tmpl/.../js/vue/dist). Those get picked up by
-# Makefile.PL's $file_map under OPAC_TMPL_DIR; pm_to_blib then locks them
-# to mode 0444 in blib/, and the later move_compiled_js cp recipe fails
-# with "Permission denied" trying to overwrite. Build from a clean tree.
-echo "    Cleaning untracked/ignored files in workspace copy..."
-git clean -fdx -q
+echo "    Checked out $(du -sh . | cut -f1)"
 
 # Create the /tmp/koha-common symlink that build-koha.sh expects
 echo "    Creating expected directory structure..."
 ln -s ${BUILD_DIR}/workspace /tmp/koha-common
 
-# Checkout branch FIRST. If the host repo is on a different branch than
-# the requested one, doing this after `patch` would let `git checkout`
-# overwrite the patched files.
-echo "[3/6] Checking out branch ${KOHA_BRANCH}..."
-git checkout "${KOHA_BRANCH}" 2>&1 || (git fetch origin "${KOHA_BRANCH}" 2>&1 && git checkout "${KOHA_BRANCH}" 2>&1)
-echo "    Now on branch: $(git branch --show-current)"
+echo "[3/6] Building commit: $(git rev-parse --short HEAD) on $(git branch --show-current)"
 
 # Apply the Koha-source patch: forces binary-only dpkg-buildpackage
 # (drops the source package build). A real patch file (not sed) so
