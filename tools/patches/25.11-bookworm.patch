@@ -1,6 +1,6 @@
 --- a/Dockerfile
 +++ b/Dockerfile
-@@ -51,19 +51,55 @@
+@@ -51,19 +51,49 @@
      echo "deb [signed-by=/etc/apt/trusted.gpg.d/koha.gpg] https://debian.koha-community.org/koha 25.11 main" >> /etc/apt/sources.list.d/koha.list && \
      echo "deb [signed-by=/etc/apt/trusted.gpg.d/koha.gpg] https://debian.koha-community.org/koha-testing 25.11 main" >> /etc/apt/sources.list.d/koha.list
  
@@ -30,11 +30,12 @@
 +    && rm -rf /var/lib/apt/lists/* \
 +    || { echo "ERROR: koha-common ${KOHA_DEB_VERSION} did not install cleanly (see above)" >&2; exit 1; }
 +
-+# LMSCloud: install deps missing from our koha-common (audited vs cpanfile and
-+# vs every module the tree `use`s). The last three back xt/perltidy.t,
-+# xt/author/pod_coverage.t and xt/find-missing-new-lines-at-the-end-of-file.t:
-+# neither debian/control nor cpanfile declares them, and unlike the community
-+# repo's koha-common our .deb does not pull them in.
++# LMSCloud: packages the final image needs that our koha-common .deb does not
++# declare (audited against cpanfile and every module the tree `use`s, then
++# against the built .deb's Depends — anything the .deb pulls itself is left
++# out). libcpanel-json-xs-perl is a dropped Recommends of libmojolicious-perl /
++# libjson-validator-perl: without it JSON.pm falls back to JSON::PP and
++# decode_json returns differently typed scalars (JSConsents.t subtest 3).
  RUN apt-get -y update \
 -   && apt-cache policy koha-common \
 -   && apt-cache policy libmojolicious-perl \
@@ -48,21 +49,14 @@
 -   && rm -rf /var/lib/apt/lists/* \
 -   && rm -rf /usr/share/koha/misc/translator/po/* # Do not embed PO files
 +    && apt-get -y install --no-install-recommends \
-+         libcgi-session-serialize-yaml-perl \
 +         libcpanel-json-xs-perl \
-+         libmarc-lint-perl \
-+         libtest-nowarnings-perl \
++         libcgi-session-serialize-yaml-perl \
 +         libsoap-lite-perl \
-+         libgd-text-perl \
 +         libconfig-simple-perl \
 +         libcrypt-urandom-perl \
-+         libproc-daemon-perl \
 +         libtest-pod-perl \
 +         graphicsmagick \
 +         fonts-liberation \
-+         libgit-wrapper-perl \
-+         libpod-coverage-perl \
-+         libtest-perltidy-perl \
 +    && rm -rf /var/cache/apt/archives/* \
 +    && rm -rf /var/lib/apt/lists/*
  
