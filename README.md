@@ -168,7 +168,7 @@ snags will otherwise stop the stack from booting:
    ./tools/install-node-modules.sh --repo /path/to/koha-lmscloud-worktree
    ```
 
-   (Defaults to `$LMSC_SYNC_REPO` and Node 18 — see `--help`.) Run this once
+   (Defaults to `$LMSC_SYNC_REPO` and Node 20, matching the 25.11 container — see `--help`.) Run this once
    before starting the stack, or whenever the branch's JS dependencies change.
 
 ## Legacy 22.11 branch

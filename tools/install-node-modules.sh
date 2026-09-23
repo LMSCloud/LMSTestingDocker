@@ -12,15 +12,17 @@ set -euo pipefail
 # The image's own Node is too old to `yarn install` newer build tooling, so we
 # do the install in a matching Linux Node container up front.
 #
-# Node 18 is the default sweet spot: rspack needs Node >= 16, while some
-# transitive deps (e.g. @achrinza/node-ipc) cap the engine at Node 18. The
-# resulting N-API bindings stay loadable under the koha container's older Node.
+# Default to Node 20: that is what upstream KTD 25.11 installs in the koha
+# container (node_20.x), and Koha 25.11.08's yarn.lock resolves packages such
+# as serialize-javascript@7 that refuse anything older. (The earlier Node 18
+# default existed for @achrinza/node-ipc's engine cap, which is no longer in
+# the lock.) The N-API bindings built here load under the container's Node.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Default values
 REPO="${LMSC_SYNC_REPO:-}"
-NODE_VERSION="18"
+NODE_VERSION="20"
 NODE_IMAGE=""
 
 usage() {
