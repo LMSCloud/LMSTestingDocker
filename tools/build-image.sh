@@ -13,6 +13,7 @@ KTD_BRANCH=""
 PLATFORMS="linux/amd64,linux/arm64"
 PUSH=""
 SKIP_PHASE_A=""
+SECURITY_BRANCHES="${SECURITY_BRANCHES:-}"
 
 usage() {
     cat <<EOF
@@ -32,10 +33,15 @@ Optional:
   --platforms PLATFORMS     Comma-separated platforms (default: ${PLATFORMS})
   --push                    Push image after build
   --skip-phase-a            Skip .deb build (use existing in out/debian/)
+  --security-branches LIST  Include held-back security/fix/* branches in Phase A
+                            ('all' or a comma-separated list; see
+                            build-package.sh --help). Refuses --push: the
+                            image would publish unreleased fixes.
   -h, --help                Show this help
 
 Environment:
   LMSC_SYNC_REPO            Path to Koha-LMSCloud repository (required)
+  SECURITY_BRANCHES         Same as --security-branches
 
 Examples:
   # Build and load locally (single arch):
@@ -98,6 +104,10 @@ while [[ $# -gt 0 ]]; do
             SKIP_PHASE_A="yes"
             shift
             ;;
+        --security-branches)
+            SECURITY_BRANCHES="$2"
+            shift 2
+            ;;
         -h|--help)
             usage
             exit 0
@@ -114,6 +124,17 @@ done
 if [[ -z "${KOHA_VERSION}" || -z "${KOHA_BRANCH}" || -z "${KTD_BRANCH}" ]]; then
     echo "Error: --koha-version, --koha-branch, and --ktd-branch are required" >&2
     usage
+    exit 1
+fi
+
+# An image with unreleased security fixes must not reach the registry by
+# accident; pushing it stays a deliberate, manual docker push.
+if [[ -n "${SECURITY_BRANCHES}" && -n "${PUSH}" ]]; then
+    echo "Error: --push is refused together with --security-branches" >&2
+    exit 1
+fi
+if [[ -n "${SECURITY_BRANCHES}" && -n "${SKIP_PHASE_A}" ]]; then
+    echo "Error: --security-branches needs Phase A; drop --skip-phase-a" >&2
     exit 1
 fi
 
@@ -135,6 +156,7 @@ echo "  KTD branch:    ${KTD_BRANCH}"
 echo "  Platforms:     ${PLATFORMS}"
 echo "  Push:          ${PUSH:-no}"
 echo "  Skip Phase A:  ${SKIP_PHASE_A:-no}"
+echo "  Security:      ${SECURITY_BRANCHES:-none}"
 echo "  Source repo:   ${LMSC_SYNC_REPO}"
 echo ""
 
@@ -143,7 +165,8 @@ if [[ -z "${SKIP_PHASE_A}" ]]; then
     echo "=== Running Phase A: Build Package ==="
     "${SCRIPT_DIR}/build-package.sh" \
         --koha-version "${KOHA_VERSION}" \
-        --koha-branch "${KOHA_BRANCH}"
+        --koha-branch "${KOHA_BRANCH}" \
+        --security-branches "${SECURITY_BRANCHES}"
     echo ""
 else
     echo "=== Skipping Phase A (using existing .deb) ==="

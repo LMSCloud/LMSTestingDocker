@@ -10,6 +10,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # Default values
 KOHA_VERSION=""
 KOHA_BRANCH=""
+SECURITY_BRANCHES="${SECURITY_BRANCHES:-}"
 BUILDER_IMAGE="${LMS_BUILDER_IMAGE:-ghcr.io/lmscloudpauld/koha-builder:v1.2.0}"
 LMSC_SYNC_REPO="${LMSC_SYNC_REPO:-}"
 OUTPUT_DIR="${PROJECT_ROOT}/out/debian"
@@ -29,11 +30,17 @@ Optional:
   --builder-image IMAGE     Builder image to use (default: ${BUILDER_IMAGE},
                             also overridable via LMS_BUILDER_IMAGE env var)
   --output-dir DIR          Output directory for .deb (default: ${OUTPUT_DIR})
+  --security-branches LIST  Cherry-pick held-back security/fix/* branches onto
+                            the build base: 'all', or a comma-separated list of
+                            names (the 'security/fix/' prefix is optional).
+                            Applied in name order; any conflict aborts the build.
+                            Also settable via SECURITY_BRANCHES.
   -h, --help                Show this help
 
 Environment:
   LMSC_SYNC_REPO            Path to Koha-LMSCloud repository (required if not set)
   LMS_BUILDER_IMAGE         Override default builder image (--builder-image takes precedence)
+  SECURITY_BRANCHES         Same as --security-branches (the option takes precedence)
 
 Example:
   ./tools/build-package.sh \\
@@ -58,6 +65,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --output-dir)
             OUTPUT_DIR="$2"
+            shift 2
+            ;;
+        --security-branches)
+            SECURITY_BRANCHES="$2"
             shift 2
             ;;
         -h|--help)
@@ -99,11 +110,13 @@ rm -f "${OUTPUT_DIR}"/*.deb \
       "${OUTPUT_DIR}"/*.changes \
       "${OUTPUT_DIR}"/*.buildinfo \
       "${OUTPUT_DIR}"/*.tar.gz \
-      "${OUTPUT_DIR}"/*.dsc
+      "${OUTPUT_DIR}"/*.dsc \
+      "${OUTPUT_DIR}"/build-manifest.txt
 
 echo "=== Phase A: Building koha-common .deb ==="
 echo "Koha version: ${KOHA_VERSION}"
 echo "Koha branch: ${KOHA_BRANCH}"
+echo "Security branches: ${SECURITY_BRANCHES:-none}"
 echo "Builder image: ${BUILDER_IMAGE}"
 echo "Source repo: ${LMSC_SYNC_REPO}"
 echo "Output dir: ${OUTPUT_DIR}"
@@ -134,6 +147,7 @@ set -e
 
 KOHA_VERSION="$1"
 KOHA_BRANCH="$2"
+SECURITY_BRANCHES="$3"
 
 echo "=========================================="
 echo "Building version: ${KOHA_VERSION}"
@@ -161,6 +175,70 @@ echo "    Checked out $(du -sh . | cut -f1)"
 # Create the /tmp/koha-common symlink that build-koha.sh expects
 echo "    Creating expected directory structure..."
 ln -s ${BUILD_DIR}/workspace /tmp/koha-common
+
+BASE_SHA=$(git rev-parse HEAD)
+{
+    echo "koha_version: ${KOHA_VERSION}"
+    echo "base: ${KOHA_BRANCH} ${BASE_SHA}"
+} > /tmp/build-manifest.txt
+
+# Opt-in: held-back security fixes live only as local security/fix/* branches
+# in the host checkout, which the clone sees as origin/security/fix/*. Their
+# commits (BASE..branch) are cherry-picked onto the base in name order, so
+# the build is reproducible from the manifest. All or nothing: a conflict, or
+# a fix already contained in the base, fails the whole build rather than
+# producing a package with a partial set. The picks exist only in this
+# throwaway clone; it has no push access, and /workspace is mounted read-only.
+if [[ -n "${SECURITY_BRANCHES}" ]]; then
+    echo "    Including security branches (${SECURITY_BRANCHES})..."
+    if [[ "${SECURITY_BRANCHES}" == "all" ]]; then
+        mapfile -t sec_refs < <(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/security/fix/')
+        if [[ ${#sec_refs[@]} -eq 0 ]]; then
+            echo "Error: no security/fix/* branches in the source repo"
+            exit 1
+        fi
+    else
+        sec_refs=()
+        IFS=',' read -ra sec_names <<< "${SECURITY_BRANCHES}"
+        for name in "${sec_names[@]}"; do
+            name="${name// /}"
+            [[ -z "${name}" ]] && continue
+            ref="origin/security/fix/${name#security/fix/}"
+            if ! git rev-parse --verify --quiet "${ref}^{commit}" >/dev/null; then
+                echo "Error: no branch security/fix/${name#security/fix/} in the source repo"
+                exit 1
+            fi
+            sec_refs+=("${ref}")
+        done
+        mapfile -t sec_refs < <(printf '%s\n' "${sec_refs[@]}" | sort -u)
+    fi
+    for ref in "${sec_refs[@]}"; do
+        branch="${ref#origin/}"
+        # The branches sit on master; BASE..branch is only the fix if the
+        # base already contains the master commit the branch was cut from.
+        fork_point=$(git merge-base origin/master "${ref}")
+        if ! git merge-base --is-ancestor "${fork_point}" "${BASE_SHA}"; then
+            echo "Error: ${branch} sits on master @ ${fork_point:0:11}, which ${KOHA_BRANCH} does not contain;"
+            echo "       build from master or rebase the branch. Nothing was built."
+            exit 1
+        fi
+        mapfile -t picks < <(git rev-list --reverse --no-merges "${BASE_SHA}..${ref}")
+        if [[ ${#picks[@]} -eq 0 ]]; then
+            echo "Error: ${branch} has no commits beyond the base; drop it from the list"
+            exit 1
+        fi
+        echo "    ${branch}: ${#picks[@]} commit(s)"
+        if ! git -c user.name="Phase A build" -c user.email="build@localhost" \
+                cherry-pick --allow-empty-message "${picks[@]}"; then
+            git cherry-pick --abort || true
+            echo "Error: ${branch} does not apply cleanly to ${KOHA_BRANCH} @ ${BASE_SHA:0:11};"
+            echo "       rebase it onto the base and rerun. Nothing was built."
+            exit 1
+        fi
+        echo "security: ${branch} $(git rev-parse "${ref}") (${#picks[@]} commit(s))" >> /tmp/build-manifest.txt
+    done
+fi
+echo "built_tree: $(git rev-parse HEAD^{tree})" >> /tmp/build-manifest.txt
 
 echo "[3/6] Building commit: $(git rev-parse --short HEAD) on $(git branch --show-current)"
 
@@ -195,7 +273,7 @@ if [[ ${#artifacts[@]} -eq 0 ]]; then
     echo "Error: no build artifacts found in /tmp/debian"
     exit 1
 fi
-cp "${artifacts[@]}" /output/
+cp "${artifacts[@]}" /tmp/build-manifest.txt /output/
 echo "    Copied ${#artifacts[@]} artifact(s)"
 
 echo "[6/6] Final output contents:"
@@ -227,9 +305,10 @@ docker run --rm \
     -v "${LMSC_SYNC_REPO}:/workspace:ro" \
     -v "${OUTPUT_DIR}:/output" \
     "${BUILDER_IMAGE}" \
-    bash /run-build.sh "${KOHA_VERSION}" "${KOHA_BRANCH}" 2>&1
+    bash /run-build.sh "${KOHA_VERSION}" "${KOHA_BRANCH}" "${SECURITY_BRANCHES}" 2>&1
 
 echo ""
 echo "=== Phase A Complete ==="
 echo "Built packages in: ${OUTPUT_DIR}"
+cat "${OUTPUT_DIR}/build-manifest.txt"
 ls -la "${OUTPUT_DIR}/"
