@@ -14,6 +14,7 @@ PLATFORMS="linux/amd64,linux/arm64"
 PUSH=""
 SKIP_PHASE_A=""
 SECURITY_BRANCHES="${SECURITY_BRANCHES:-}"
+WITH_L10N=""
 
 usage() {
     cat <<EOF
@@ -37,6 +38,8 @@ Optional:
                             ('all' or a comma-separated list; see
                             build-package.sh --help). Refuses --push: the
                             image would publish unreleased fixes.
+  --with-l10n               Also build koha-l10n at the same version in Phase A
+                            (needs L10N_REPO; the image itself does not use it)
   -h, --help                Show this help
 
 Environment:
@@ -108,6 +111,10 @@ while [[ $# -gt 0 ]]; do
             SECURITY_BRANCHES="$2"
             shift 2
             ;;
+        --with-l10n)
+            WITH_L10N="--with-l10n"
+            shift
+            ;;
         -h|--help)
             usage
             exit 0
@@ -166,7 +173,8 @@ if [[ -z "${SKIP_PHASE_A}" ]]; then
     "${SCRIPT_DIR}/build-package.sh" \
         --koha-version "${KOHA_VERSION}" \
         --koha-branch "${KOHA_BRANCH}" \
-        --security-branches "${SECURITY_BRANCHES}"
+        --security-branches "${SECURITY_BRANCHES}" \
+        ${WITH_L10N}
     echo ""
 else
     echo "=== Skipping Phase A (using existing .deb) ==="

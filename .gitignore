@@ -3,5 +3,6 @@ out/
 .cache/
 **/*.deb
 .build-container-script.sh
+.build-l10n-container-script.sh
 
 **/.DS_Store

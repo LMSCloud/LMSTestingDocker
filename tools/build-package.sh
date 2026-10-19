@@ -11,6 +11,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 KOHA_VERSION=""
 KOHA_BRANCH=""
 SECURITY_BRANCHES="${SECURITY_BRANCHES:-}"
+WITH_L10N=""
 BUILDER_IMAGE="${LMS_BUILDER_IMAGE:-ghcr.io/lmscloudpauld/koha-builder:v1.2.0}"
 LMSC_SYNC_REPO="${LMSC_SYNC_REPO:-}"
 OUTPUT_DIR="${PROJECT_ROOT}/out/debian"
@@ -35,6 +36,8 @@ Optional:
                             names (the 'security/fix/' prefix is optional).
                             Applied in name order; any conflict aborts the build.
                             Also settable via SECURITY_BRANCHES.
+  --with-l10n               Also build koha-l10n at the same version, via
+                            build-l10n-package.sh (needs L10N_REPO)
   -h, --help                Show this help
 
 Environment:
@@ -71,6 +74,10 @@ while [[ $# -gt 0 ]]; do
             SECURITY_BRANCHES="$2"
             shift 2
             ;;
+        --with-l10n)
+            WITH_L10N="yes"
+            shift
+            ;;
         -h|--help)
             usage
             exit 0
@@ -99,6 +106,12 @@ fi
 
 if [[ ! -d "${LMSC_SYNC_REPO}/.git" ]]; then
     echo "Error: LMSC_SYNC_REPO (${LMSC_SYNC_REPO}) is not a git repository" >&2
+    exit 1
+fi
+
+# Fail before the long koha-common build, not after it
+if [[ -n "${WITH_L10N}" && ! -d "${L10N_REPO:-}/.git" ]]; then
+    echo "Error: --with-l10n needs L10N_REPO pointing at a koha-l10n checkout" >&2
     exit 1
 fi
 
@@ -311,4 +324,12 @@ echo ""
 echo "=== Phase A Complete ==="
 echo "Built packages in: ${OUTPUT_DIR}"
 cat "${OUTPUT_DIR}/build-manifest.txt"
+
+if [[ -n "${WITH_L10N}" ]]; then
+    echo ""
+    "${SCRIPT_DIR}/build-l10n-package.sh" \
+        --koha-version "${KOHA_VERSION}" \
+        --builder-image "${BUILDER_IMAGE}" \
+        --output-dir "${OUTPUT_DIR}"
+fi
 ls -la "${OUTPUT_DIR}/"
