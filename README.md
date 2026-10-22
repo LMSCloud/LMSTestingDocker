@@ -10,12 +10,17 @@ instead and injects it into a KTD-style image.
 ## Layout
 
 ```
-tools/                        Build pipeline
+tools/build-image.sh          Orchestrator: Phase A, then Phase B
+tools/build-package.sh        Phase A: Koha packages from a Koha-LMSCloud branch
+tools/build-l10n-package.sh   koha-l10n package from the koha-l10n fork
+tools/build-ktd-image.sh      Phase B: KTD image with the koha-common package
+tools/patches/                Koha-source and per-branch Dockerfile patches
+tools/builder/                Dockerfile of the koha-builder image
 tools/install-node-modules.sh Install node_modules via a Linux Node container
 dists/lmscloud/files/run.sh   KTD entrypoint with LMS-specific hooks
 docker-compose-lmscloud.yml   Compose overlay for dev use
 docker-compose.worktree.yml   Compose overlay: use a git worktree as sync repo
-out/debian/                   .deb build output (git-ignored)
+out/debian/                   Package build output (git-ignored)
 ```
 
 ## Requirements
@@ -23,6 +28,8 @@ out/debian/                   .deb build output (git-ignored)
 - Docker with buildx (for multi-arch / `--push`)
 - `LMSC_SYNC_REPO` pointing to a local Koha-LMSCloud checkout
 - The checkout must have `.github/scripts/build-koha.sh`
+- For `--with-l10n`: `L10N_REPO` pointing to a local checkout of LMSCloud's
+  koha-l10n fork
 
 ## Quick start
 
@@ -45,7 +52,92 @@ export LMSC_SYNC_REPO="/path/to/Koha-LMSCloud"
   --push
 ```
 
+Phase A builds only what is committed on `--koha-branch`; uncommitted edits
+in the checkout are left out. `--skip-phase-a` reuses the packages already in
+`out/debian/` (their version must match `--koha-version`). Every script takes
+`--help`.
+
 Set `DEBUG=1` to enable bash-trace inside the Phase A container.
+
+## Packages
+
+Phase A writes to `out/debian/`, which it empties first: copy packages you
+want to keep somewhere else before the next run.
+
+| File | Purpose |
+| ---- | ------- |
+| `koha-common_<version>-1_all.deb` | Koha itself; what the image and instance hosts install |
+| `koha-l10n_<version>-1_all.deb` | Translations (PO files), only with `--with-l10n` |
+| `koha-core`, `koha`, `koha-full`, `koha-deps`, `koha-perldeps` | Alternative and meta packages; not needed by the image or instance hosts |
+| `build-manifest.txt` | Where the packages came from (below) |
+
+To build the translations at the same version as Koha, add `--with-l10n`
+(with `L10N_REPO` set) to `build-package.sh` or `build-image.sh`, or run
+`tools/build-l10n-package.sh --koha-version <X.Y.Z>lmscloud` afterwards. The
+fork's `debian/changelog` stays at community's version, so the script sets
+`<X.Y.Z>lmscloud-1` with `dch` in a throwaway clone; without that, apt
+would treat our koha-l10n as community's and skip it. It refuses to build
+next to a koha-common of a different version.
+
+### Build manifest
+
+```
+koha_version: 25.11.09lmscloud
+base: master d14828a299a481aaaae7b45d3b0199c157b7c880
+built_tree: 1972a6bb9784e2feaf66cdcd447ef8655a3d95c6
+l10n: 25.11 6db2b133144511c17fd098eba9317ef8589eee71
+l10n_tree: facd38d62a74472eae6bdfef041742999365ce98
+l10n_version: 25.11.09lmscloud-1
+```
+
+`base` is the branch and commit Phase A built from, and `built_tree` the tree
+that actually went into the package, after any security branches. Without
+them it equals `git rev-parse <base>^{tree}`. The `l10n` lines appear with
+`--with-l10n`. `l10n_tree` identifies the translations even when the same
+content is pushed under a different commit, as with the fork's parentless
+snapshots. Keep the manifest next to the packages wherever they go.
+
+### Installing on instance hosts
+
+Instance hosts need `koha-common` and `koha-l10n`, installed together:
+
+```bash
+apt install ./koha-common_<version>-1_all.deb ./koha-l10n_<version>-1_all.deb
+```
+
+- koha-common depends on `koha-l10n` without a version, so an installed
+  community koha-l10n satisfies it; ours only goes in when named explicitly.
+- The remaining dependencies come from Debian and the Koha community apt
+  repository; use its versioned suite (e.g. `25.11`), not `stable`.
+- Pin both packages to the exact version and `apt-mark hold` them:
+  `<X.Y.Z>lmscloud-1` sorts below any later community release, which apt
+  would otherwise install as an upgrade.
+- The packages carry PO files only. Run `koha-translate --update de-DE` (or
+  `--install`) per instance afterwards, or the instance keeps its old
+  translations.
+
+The image does not use our koha-l10n: it gets community's through
+koha-common's dependency.
+
+## Including held-back security fixes
+
+Unreleased security fixes are kept as local `security/fix/*` branches in the
+Koha-LMSCloud checkout, on top of `master`. To build with them:
+
+```bash
+./tools/build-image.sh ... --security-branches all
+./tools/build-package.sh ... --security-branches <name>,<name>   # prefix optional
+```
+
+The branches' commits are cherry-picked onto the build base, in name order,
+inside the builder's throwaway clone; the checkout is mounted read-only and
+nothing is pushed. It is all or nothing: an unknown branch, a branch with no
+commits beyond the base, a branch cut from a `master` commit the base does
+not contain, or a conflict stops the build before anything is built. Each
+included branch and its tip commit is listed in `build-manifest.txt`.
+`build-image.sh` refuses `--push` together with `--security-branches`, so an
+image with unreleased fixes only reaches a registry by a deliberate manual
+push. Package names, versions and changelog do not mention the fixes.
 
 ## Image tag convention
 
