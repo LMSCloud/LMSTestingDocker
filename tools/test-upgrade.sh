@@ -122,8 +122,16 @@ echo "  koha-l10n   $(dpkg-query -W -f='${Version}' koha-l10n)"
 before_db=$(db_version)
 echo "  database    ${before_db}"
 
-# A host's admin may have edited a conffile; dpkg must not stop to ask
+# A host's admin may have edited a conffile that the new package also
+# changes; dpkg must not stop to ask. The admin's edit is real; the package's
+# change is faked by altering the checksum dpkg recorded for the installed
+# file, since the new package usually ships the same content. dpkg then sees
+# both sides changed, which is the case that prompts.
 echo "# local edit (upgrade test)" >> "${CONFFILE}"
+sed -i "s|^ ${CONFFILE} [0-9a-f]\{32\}$| ${CONFFILE} 00000000000000000000000000000000|" /var/lib/dpkg/status
+grep -q "^ ${CONFFILE} 0\{32\}$" /var/lib/dpkg/status \
+    || { echo "  FAIL  could not fake a package change to ${CONFFILE}"; exit 1; }
+find /etc -name '*.dpkg-*' | sort > /tmp/dpkg-files.before
 
 echo "[2/5] Installing as on a host"
 # The CI image pins and holds its own version; a host pins the exact new
@@ -150,9 +158,13 @@ check "koha-common is ${new_common}" test "$(dpkg-query -W -f='${Version}' koha-
 check "koha-l10n is ${new_l10n}" test "$(dpkg-query -W -f='${Version}' koha-l10n)" = "${new_l10n}"
 check "dpkg --audit reports nothing" test -z "$(dpkg --audit)"
 check "local conffile edit kept" grep -q '^# local edit (upgrade test)$' "${CONFFILE}"
-if [[ -e "${CONFFILE}.dpkg-dist" ]]; then
-    echo "  note  the package changed ${CONFFILE}; its version is in ${CONFFILE}.dpkg-dist"
-fi
+check "package's version saved as ${CONFFILE}.dpkg-dist" test -e "${CONFFILE}.dpkg-dist"
+# What a host's admin has to look at after an update: conffiles where their
+# edit was kept over a changed package version (.dpkg-dist), or replaced
+# (.dpkg-old)
+find /etc -name '*.dpkg-*' | sort | comm -13 /tmp/dpkg-files.before - | while read -r f; do
+    echo "  note  new ${f}"
+done
 
 echo "[3/5] Schema upgrade"
 if koha-upgrade-schema "${INSTANCE}" > /tmp/upgrade-schema.log 2>&1; then

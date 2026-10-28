@@ -123,16 +123,28 @@ snapshots. Keep the manifest next to the packages wherever they go.
 Instance hosts need `koha-common` and `koha-l10n`, installed together:
 
 ```bash
-apt install ./koha-common_<version>_all.deb ./koha-l10n_<version>_all.deb
+DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+    ./koha-common_<version>_all.deb ./koha-l10n_<version>_all.deb
 ```
 
 - koha-common depends on `koha-l10n` without a version, so an installed
   community koha-l10n satisfies it; ours only goes in when named explicitly.
 - The remaining dependencies come from Debian and the Koha community apt
   repository; use its versioned suite (e.g. `25.11`), not `stable`.
-- Pin both packages to the exact version and `apt-mark hold` them:
+- Pin both packages to the exact version at priority 1000:
   `<X.Y.Z>lmscloud<N>-1` sorts below any later community release, which apt
-  would otherwise install as an upgrade.
+  would otherwise install as an upgrade. Don't also `apt-mark hold` them; a
+  hold makes the next `apt-get install -y` of the new `.deb`s fail.
+- Conffiles (`/etc/koha/*`, `/etc/cron.*/koha-common`, ...): a file nobody
+  edited takes the package's version silently; a locally edited file the
+  package also changed keeps the local version, and the package's goes next
+  to it as `<file>.dpkg-dist`. Nothing prompts, but nothing applies our
+  change there either, so check after every update and merge by hand:
+  `find /etc -name '*.dpkg-dist' -o -name '*.dpkg-old'`. This matters most
+  for `plack.psgi`, the `apache-shared-*.conf` files and the `*.in`
+  templates `koha-create` uses, where an old local copy can stop working
+  with new code.
 - The packages carry PO files only. Run `koha-translate --update de-DE` (or
   `--install`) per instance afterwards, or the instance keeps its old
   translations.
@@ -153,8 +165,10 @@ over it:
 
 It installs the way hosts should: both packages in one `apt-get install`,
 pinned to their exact versions, with `--force-confdef --force-confold` so a
-locally edited conffile is kept rather than prompted for (it edits
-`/etc/cron.daily/koha-common` first to check that). Then it runs
+locally edited conffile is kept rather than prompted for. To check that, it
+edits `/etc/cron.daily/koha-common` and makes dpkg believe the package
+changed it too (the prompting case), then expects the local version kept and
+the package's as `.dpkg-dist`; it lists every new `.dpkg-*` file. Then it runs
 `koha-upgrade-schema`, checks that the database reached the code's version,
 starts the instance under Plack and checks that the OPAC, the staff
 interface and the REST API answer. It needs both `.deb`s, so build with
