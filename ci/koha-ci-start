@@ -1,0 +1,10 @@
+#!/bin/bash
+set -e
+
+# Start the services the tests need and run the given command. Safe to call
+# again (e.g. as a CI step when the runner overrides the entrypoint).
+
+service mariadb status >/dev/null 2>&1 || service mariadb start >/dev/null
+service memcached status >/dev/null 2>&1 || service memcached start >/dev/null
+
+[[ $# -gt 0 ]] && exec "$@"
