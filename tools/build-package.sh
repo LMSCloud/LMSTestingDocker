@@ -15,6 +15,7 @@ SECURITY_BRANCHES="${SECURITY_BRANCHES:-}"
 WITH_L10N=""
 BUILDER_IMAGE="${LMS_BUILDER_IMAGE:-ghcr.io/lmscloudpauld/koha-builder:v1.2.0}"
 LMSC_SYNC_REPO="${LMSC_SYNC_REPO:-}"
+PACKAGE_MAINTAINER="${PACKAGE_MAINTAINER:-LMSCloud GmbH <info@lmscloud.de>}"
 OUTPUT_DIR="${PROJECT_ROOT}/out/debian"
 
 usage() {
@@ -50,6 +51,8 @@ Environment:
   LMSC_SYNC_REPO            Path to Koha-LMSCloud repository (required if not set)
   LMS_BUILDER_IMAGE         Override default builder image (--builder-image takes precedence)
   SECURITY_BRANCHES         Same as --security-branches (the option takes precedence)
+  PACKAGE_MAINTAINER        Maintainer and changelog author of the packages,
+                            "Name <address>" (default: ${PACKAGE_MAINTAINER})
 
 Example:
   ./tools/build-package.sh \\
@@ -112,6 +115,11 @@ if [[ ! "${REVISION}" =~ ^[1-9][0-9]*$ ]]; then
     exit 1
 fi
 
+if [[ ! "${PACKAGE_MAINTAINER}" =~ ^[^\<\>]+\ \<[^\<\>@\ ]+@[^\<\>\ ]+\>$ ]]; then
+    echo "Error: PACKAGE_MAINTAINER must be 'Name <address>', got '${PACKAGE_MAINTAINER}'" >&2
+    exit 1
+fi
+
 # Validate LMSC_SYNC_REPO
 if [[ -z "${LMSC_SYNC_REPO}" ]]; then
     echo "Error: LMSC_SYNC_REPO environment variable must be set" >&2
@@ -134,6 +142,8 @@ fi
 # Phase B globs koha-common_*.deb; leaving older versions around risks
 # silently baking the wrong .deb into the image.
 mkdir -p "${OUTPUT_DIR}"
+# docker run -v needs an absolute path
+OUTPUT_DIR="$(cd "${OUTPUT_DIR}" && pwd)"
 rm -f "${OUTPUT_DIR}"/*.deb \
       "${OUTPUT_DIR}"/*.changes \
       "${OUTPUT_DIR}"/*.buildinfo \
@@ -275,10 +285,27 @@ echo "[3/6] Building commit: $(git rev-parse --short HEAD) on $(git branch --sho
 
 # Apply the Koha-source patch: forces binary-only dpkg-buildpackage
 # (drops the source package build) and takes the Debian revision from
-# DEB_REVISION instead of a fixed -1. A real patch file (not sed) so
+# DEB_REVISION instead of a fixed -1, and the changelog's author name,
+# distribution and text from BUILD_NAME, DEB_DISTRIBUTION and CHANGELOG_TEXT. A real patch file (not sed) so
 # upstream drift fails loudly.
 echo "    Applying Koha-source patch..."
 patch -p1 --no-backup-if-mismatch < /patches/phase-a-koha-source.patch
+
+# Our packages carry our identity rather than community's maintainer and the
+# builder container's hostname. Set in the throwaway clone; nothing is
+# committed to debian/control
+if [[ "$(grep -c '^Maintainer: ' debian/control)" != "1" ]]; then
+    echo "Error: expected one Maintainer field in debian/control"
+    exit 1
+fi
+sed -i "s|^Maintainer: .*|Maintainer: ${PACKAGE_MAINTAINER}|" debian/control
+export BUILD_NAME="${PACKAGE_MAINTAINER% <*}"
+BUILD_EMAIL="${PACKAGE_MAINTAINER##*<}"
+export BUILD_EMAIL="${BUILD_EMAIL%>}"
+# The Koha series, as in community's changelog (25.11.09lmscloud1 -> 25.11)
+export DEB_DISTRIBUTION="${KOHA_VERSION%.*}"
+# The base commit only; the manifest records any security branches
+export CHANGELOG_TEXT="LMSCloud build of Koha-LMSCloud ${KOHA_BRANCH} @ ${BASE_SHA:0:10}"
 
 # Run build
 echo "[4/6] Starting package build (this may take several minutes)..."
@@ -299,10 +326,16 @@ if [[ ! -d /tmp/debian ]]; then
 fi
 ls -la /tmp/debian/
 
-# The patch is what carries the revision into build-koha.sh; check it took
+# The patch is what carries the revision into build-koha.sh; check it took,
+# and that the identity set above reached the package
 built_version=$(dpkg-deb -f /tmp/debian/koha-common_*_all.deb Version)
 if [[ "${built_version}" != "${KOHA_VERSION}-${DEB_REVISION}" ]]; then
     echo "Error: built koha-common is ${built_version}, expected ${KOHA_VERSION}-${DEB_REVISION}"
+    exit 1
+fi
+built_maintainer=$(dpkg-deb -f /tmp/debian/koha-common_*_all.deb Maintainer)
+if [[ "${built_maintainer}" != "${PACKAGE_MAINTAINER}" ]]; then
+    echo "Error: built koha-common's maintainer is ${built_maintainer}, expected ${PACKAGE_MAINTAINER}"
     exit 1
 fi
 
@@ -340,6 +373,7 @@ docker run --rm \
     -e "PYTHONUNBUFFERED=1" \
     -e "DEBIAN_FRONTEND=noninteractive" \
     -e "DEBUG=${DEBUG:-}" \
+    -e "PACKAGE_MAINTAINER=${PACKAGE_MAINTAINER}" \
     -v "${SCRIPT_FILE}:/run-build.sh:ro" \
     -v "${SCRIPT_DIR}/patches:/patches:ro" \
     -v "${LMSC_SYNC_REPO}:/workspace:ro" \

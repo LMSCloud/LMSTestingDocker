@@ -88,6 +88,23 @@ indistinguishable to them. Versions up to 25.11.09 have no counter
 (`25.11.09lmscloud-1`); `lmscloud1` sorts above them. Docker tags allow
 neither `+` nor `~`, so neither appears in our versions.
 
+### Identity
+
+Both packages name us, not community, as their source. The builds set,
+in the throwaway clone only:
+
+- `Maintainer:` `LMSCloud GmbH <info@lmscloud.de>`, overridable with
+  `PACKAGE_MAINTAINER="Name <address>"`; the same name and address author
+  the changelog entry.
+- Changelog distribution: the Koha series (`25.11`), as in community's
+  changelog.
+- Changelog text: `LMSCloud build of Koha-LMSCloud <branch> @ <commit>`, the
+  base commit; security branches appear only in the manifest.
+
+The build fails if the built package carries a different maintainer.
+`apt-cache show koha-common` and `/usr/share/doc/koha-common/changelog.Debian.gz`
+on a host then say where a package came from.
+
 ### Translations
 
 To build the translations at the same version as Koha, add `--with-l10n`

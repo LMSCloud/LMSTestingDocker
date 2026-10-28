@@ -14,6 +14,7 @@ REVISION="1"
 L10N_BRANCH="25.11"
 BUILDER_IMAGE="${LMS_BUILDER_IMAGE:-ghcr.io/lmscloudpauld/koha-builder:v1.2.0}"
 L10N_REPO="${L10N_REPO:-}"
+PACKAGE_MAINTAINER="${PACKAGE_MAINTAINER:-LMSCloud GmbH <info@lmscloud.de>}"
 OUTPUT_DIR="${PROJECT_ROOT}/out/debian"
 
 usage() {
@@ -22,11 +23,12 @@ Usage: $0 [OPTIONS]
 
 Build the koha-l10n .deb from a local koha-l10n checkout. The fork's
 debian/changelog is never bumped (it stays at community's 25.11.00-1), so the
-version is set at build time to <koha-version>-1, the same as koha-common.
+version is set at build time to <koha-version>-<revision>, the same as
+koha-common, and so are the maintainer and changelog author.
 
 Required:
   --koha-version VERSION    Version string, as given to build-package.sh
-                            (e.g. <X.Y.Z>lmscloud; the package gets VERSION-1)
+                            (e.g. <X.Y.Z>lmscloud<N>; the package gets VERSION-<revision>)
 
 Optional:
   --l10n-branch BRANCH      Branch in the koha-l10n checkout (default: ${L10N_BRANCH})
@@ -39,6 +41,7 @@ Optional:
 Environment:
   L10N_REPO                 Path to the koha-l10n repository (required)
   LMS_BUILDER_IMAGE         Override default builder image (--builder-image takes precedence)
+  PACKAGE_MAINTAINER        As for build-package.sh (default: ${PACKAGE_MAINTAINER})
 
 If the output directory already holds a koha-common .deb, its version must
 match, and the l10n source is appended to that build's build-manifest.txt.
@@ -110,6 +113,8 @@ DEB_VERSION="${KOHA_VERSION}-${REVISION}"
 # A koha-l10n that disagrees with the koha-common next to it is exactly the
 # drift this script exists to prevent, so refuse rather than mix versions.
 mkdir -p "${OUTPUT_DIR}"
+# docker run -v needs an absolute path
+OUTPUT_DIR="$(cd "${OUTPUT_DIR}" && pwd)"
 shopt -s nullglob
 common_debs=("${OUTPUT_DIR}"/koha-common_*.deb)
 shopt -u nullglob
@@ -165,7 +170,17 @@ SOURCE_SHA=$(git rev-parse HEAD)
 echo "    ${L10N_BRANCH} @ ${SOURCE_SHA:0:10}, debian/changelog says $(dpkg-parsechangelog -S Version)"
 
 echo "[2/3] Setting version ${DEB_VERSION} and building..."
-dch --force-distribution -D stable -v "${DEB_VERSION}" \
+# Our identity, as for koha-common (see build-package.sh); the distribution
+# is the Koha series (25.11.09lmscloud1-1 -> 25.11)
+if [[ "$(grep -c '^Maintainer: ' debian/control)" != "1" ]]; then
+    echo "Error: expected one Maintainer field in debian/control"
+    exit 1
+fi
+sed -i "s|^Maintainer: .*|Maintainer: ${PACKAGE_MAINTAINER}|" debian/control
+export DEBFULLNAME="${PACKAGE_MAINTAINER% <*}"
+DEBEMAIL="${PACKAGE_MAINTAINER##*<}"
+export DEBEMAIL="${DEBEMAIL%>}"
+dch --force-distribution -D "${DEB_VERSION%.*}" -v "${DEB_VERSION}" \
     "LMSCloud translations for Koha ${DEB_VERSION} (koha-l10n ${L10N_BRANCH} @ ${SOURCE_SHA:0:10})"
 if ! dpkg-buildpackage -us -uc -b > /tmp/l10n-build.log 2>&1; then
     tail -30 /tmp/l10n-build.log
@@ -176,6 +191,11 @@ fi
 built_version=$(dpkg-deb -f ../koha-l10n_*_all.deb Version)
 if [[ "${built_version}" != "${DEB_VERSION}" ]]; then
     echo "Error: built koha-l10n is ${built_version}, expected ${DEB_VERSION}"
+    exit 1
+fi
+built_maintainer=$(dpkg-deb -f ../koha-l10n_*_all.deb Maintainer)
+if [[ "${built_maintainer}" != "${PACKAGE_MAINTAINER}" ]]; then
+    echo "Error: built koha-l10n's maintainer is ${built_maintainer}, expected ${PACKAGE_MAINTAINER}"
     exit 1
 fi
 
@@ -199,8 +219,7 @@ printf '%s\n' "${DOCKER_SCRIPT}" > "${SCRIPT_FILE}"
 docker run --rm \
     -e "DEBIAN_FRONTEND=noninteractive" \
     -e "DEBUG=${DEBUG:-}" \
-    -e "DEBFULLNAME=LMSCloud" \
-    -e "DEBEMAIL=${DEBEMAIL:-build@localhost}" \
+    -e "PACKAGE_MAINTAINER=${PACKAGE_MAINTAINER}" \
     -v "${SCRIPT_FILE}:/run-build.sh:ro" \
     -v "${L10N_REPO}:/workspace:ro" \
     -v "${OUTPUT_DIR}:/output" \

@@ -1,6 +1,6 @@
 --- a/.github/scripts/build-koha.sh	2026-04-15 19:16:50
 +++ b/.github/scripts/build-koha.sh	2026-04-15 19:16:50
-@@ -24,7 +24,7 @@
+@@ -24,15 +24,16 @@
  
  # Update the changelog with our version
  echo "Updating changelog..."
@@ -9,7 +9,19 @@
  
  # Set environment variables for dch to avoid interactive prompts
  export DEBEMAIL="$BUILD_EMAIL"
-@@ -55,7 +55,7 @@
+-export DEBFULLNAME="Koha Build System"
++export DEBFULLNAME="${BUILD_NAME:-Koha Build System}"
+ export EMAIL="$BUILD_EMAIL"
+ 
+-dch --force-distribution -D "stable" -v "$deb_version" "Building git snapshot for version $KOHA_VERSION"
+-dch -r "Building git snapshot for version $KOHA_VERSION"
++changelog_text="${CHANGELOG_TEXT:-Building git snapshot for version $KOHA_VERSION}"
++dch --force-distribution -D "${DEB_DISTRIBUTION:-stable}" -v "$deb_version" "$changelog_text"
++dch -r "$changelog_text"
+ 
+ # Create the source tarball
+ echo "Creating source tarball..."
+@@ -55,7 +56,7 @@
  
  # Run dpkg-buildpackage with TMPDIR set to writable location
  echo "Running dpkg-buildpackage with TMPDIR=/tmp..."
