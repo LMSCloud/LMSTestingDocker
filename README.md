@@ -140,6 +140,26 @@ apt install ./koha-common_<version>_all.deb ./koha-l10n_<version>_all.deb
 The image does not use our koha-l10n: it gets community's through
 koha-common's dependency.
 
+### Upgrade test
+
+Image builds and the CI image only prove a clean install; hosts upgrade.
+`tools/test-upgrade.sh` starts the CI image of the previous release, which
+is a host with a set-up instance, and installs the packages in `--deb-dir`
+over it:
+
+```bash
+./tools/test-upgrade.sh --from ghcr.io/lmscloudpauld/lmscloud-koha-ci:<previous tag>
+```
+
+It installs the way hosts should: both packages in one `apt-get install`,
+pinned to their exact versions, with `--force-confdef --force-confold` so a
+locally edited conffile is kept rather than prompted for (it edits
+`/etc/cron.daily/koha-common` first to check that). Then it runs
+`koha-upgrade-schema`, checks that the database reached the code's version,
+starts the instance under Plack and checks that the OPAC, the staff
+interface and the REST API answer. It needs both `.deb`s, so build with
+`--with-l10n`, and a newer version than the image has.
+
 ## Including held-back security fixes
 
 Unreleased security fixes are kept as local `security/fix/*` branches in the
