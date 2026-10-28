@@ -10,6 +10,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # Default values
 KOHA_VERSION=""
+REVISION="1"
 L10N_BRANCH="25.11"
 BUILDER_IMAGE="${LMS_BUILDER_IMAGE:-ghcr.io/lmscloudpauld/koha-builder:v1.2.0}"
 L10N_REPO="${L10N_REPO:-}"
@@ -32,6 +33,7 @@ Optional:
   --builder-image IMAGE     Builder image to use (default: ${BUILDER_IMAGE},
                             also overridable via LMS_BUILDER_IMAGE env var)
   --output-dir DIR          Output directory for .deb (default: ${OUTPUT_DIR})
+  --revision N              Debian revision, as for koha-common (default: ${REVISION})
   -h, --help                Show this help
 
 Environment:
@@ -65,6 +67,10 @@ while [[ $# -gt 0 ]]; do
             OUTPUT_DIR="$2"
             shift 2
             ;;
+        --revision)
+            REVISION="$2"
+            shift 2
+            ;;
         -h|--help)
             usage
             exit 0
@@ -94,7 +100,12 @@ if [[ ! -d "${L10N_REPO}/.git" ]]; then
     exit 1
 fi
 
-DEB_VERSION="${KOHA_VERSION}-1"
+if [[ ! "${REVISION}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: --revision must be a positive integer, got '${REVISION}'" >&2
+    exit 1
+fi
+
+DEB_VERSION="${KOHA_VERSION}-${REVISION}"
 
 # A koha-l10n that disagrees with the koha-common next to it is exactly the
 # drift this script exists to prevent, so refuse rather than mix versions.

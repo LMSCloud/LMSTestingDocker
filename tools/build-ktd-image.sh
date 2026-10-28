@@ -42,8 +42,8 @@ Usage: $0 [OPTIONS]
 Build KTD Docker image with locally-built koha-common .deb.
 
 Required:
-  --koha-version VERSION    Version string (e.g. <X.Y.Z>lmscloud — the
-                            'lmscloud' suffix is stripped from the image tag)
+  --koha-version VERSION    Version string (<X.Y.Z>lmscloud<N>); the image tags
+                            come from the .deb's version, see tools/lib/image-tags.sh
   --ktd-branch BRANCH       KTD branch to base image on (e.g., 25.11, 26.05)
 
 Optional:
@@ -117,23 +117,19 @@ fi
 # Determine target architecture and image tag
 dist=$(get_dist_for_branch "${KTD_BRANCH}")
 
-# Strip the "lmscloud" suffix from the version for the tag — the .deb keeps
-# it as its Debian identity, but the image namespace already encodes it.
-image_version="${KOHA_VERSION%lmscloud}"
-
 # Image naming convention:
 #   multi-arch:  lmscloud-koha:<version>              (no suffix)
 #   arm64:       lmscloud-koha-aarch64:<version>
 #   amd64:       lmscloud-koha-x86_64:<version>
 if [[ "${PLATFORMS}" == *","* ]]; then
-    IMAGE_NAME="${REGISTRY}/lmscloud-koha:${image_version}"
+    IMAGE_REPO="${REGISTRY}/lmscloud-koha"
 else
     case "${PLATFORMS#*/}" in
         arm64) arch_suffix="aarch64" ;;
         amd64) arch_suffix="x86_64" ;;
         *)     arch_suffix="${PLATFORMS#*/}" ;;
     esac
-    IMAGE_NAME="${REGISTRY}/lmscloud-koha-${arch_suffix}:${image_version}"
+    IMAGE_REPO="${REGISTRY}/lmscloud-koha-${arch_suffix}"
 fi
 
 echo "=== Phase B: Building KTD Image ==="
@@ -141,7 +137,7 @@ echo "Koha version: ${KOHA_VERSION}"
 echo "KTD branch: ${KTD_BRANCH}"
 echo "Debian dist: ${dist}"
 echo "Platforms: ${PLATFORMS}"
-echo "Image: ${IMAGE_NAME}"
+echo "Image: ${IMAGE_REPO}"
 echo "Deb dir: ${DEB_DIR}"
 echo ""
 
@@ -175,6 +171,22 @@ echo "Using package: ${KOHA_PACKAGE}"
 KOHA_DEB_VERSION="${KOHA_PACKAGE#koha-common_}"
 KOHA_DEB_VERSION="${KOHA_DEB_VERSION%_all.deb}"
 echo "Deb version: ${KOHA_DEB_VERSION}"
+
+# Tags follow the package version, which carries the release counter and
+# the Debian revision; the first one is the image of this exact build. A
+# read loop, not mapfile: macOS runs this under bash 3.2.
+source "${SCRIPT_DIR}/lib/image-tags.sh"
+image_tags_out="$(image_tags "${KOHA_DEB_VERSION}")" || exit 1
+image_tag_list=()
+while IFS= read -r tag; do
+    image_tag_list+=("${tag}")
+done <<< "${image_tags_out}"
+IMAGE_NAME="${IMAGE_REPO}:${image_tag_list[0]}"
+tag_args=()
+for tag in "${image_tag_list[@]}"; do
+    tag_args+=(--tag "${IMAGE_REPO}:${tag}")
+done
+echo "Image tags: ${image_tag_list[*]}"
 
 # Use a persistent cache of the upstream KTD clone per branch under
 # .cache/ktd/<branch> in the project root. On first run, clone fresh.
@@ -297,7 +309,7 @@ if [[ -n "${PUSH}" ]]; then
     docker buildx build \
         --platform "${PLATFORMS}" \
         --build-arg "KOHA_DEB_VERSION=${KOHA_DEB_VERSION}" \
-        --tag "${IMAGE_NAME}" \
+        "${tag_args[@]}" \
         ${PUSH} \
         "${BUILD_CONTEXT}"
 else
@@ -308,14 +320,14 @@ else
     docker buildx build \
         --platform "${first_platform}" \
         --build-arg "KOHA_DEB_VERSION=${KOHA_DEB_VERSION}" \
-        --tag "${IMAGE_NAME}" \
+        "${tag_args[@]}" \
         --load \
         "${BUILD_CONTEXT}"
 fi
 
 echo ""
 echo "=== Phase B Complete ==="
-echo "Image: ${IMAGE_NAME}"
+echo "Image: ${IMAGE_NAME} (tags: ${image_tag_list[*]})"
 if [[ -z "${PUSH}" ]]; then
     echo ""
     echo "To use with docker-compose:"

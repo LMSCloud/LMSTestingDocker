@@ -10,6 +10,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # Default values
 KOHA_VERSION=""
 KOHA_BRANCH=""
+REVISION="1"
 SECURITY_BRANCHES="${SECURITY_BRANCHES:-}"
 WITH_L10N=""
 BUILDER_IMAGE="${LMS_BUILDER_IMAGE:-ghcr.io/lmscloudpauld/koha-builder:v1.2.0}"
@@ -23,14 +24,19 @@ Usage: $0 [OPTIONS]
 Build koha-common .deb package from local Koha-LMSCloud checkout.
 
 Required:
-  --koha-version VERSION    Version string for the package (e.g. <X.Y.Z>lmscloud
-                            — the 'lmscloud' suffix is stripped from the image tag)
+  --koha-version VERSION    Upstream part of the package version:
+                            <X.Y.Z>lmscloud<N>, N counting releases at the same
+                            upstream version (25.11.09 and earlier: <X.Y.Z>lmscloud)
   --koha-branch BRANCH      Git branch in the Koha-LMSCloud checkout to build from
 
 Optional:
   --builder-image IMAGE     Builder image to use (default: ${BUILDER_IMAGE},
                             also overridable via LMS_BUILDER_IMAGE env var)
   --output-dir DIR          Output directory for .deb (default: ${OUTPUT_DIR})
+  --revision N              Debian revision (default: ${REVISION}). Raise it only
+                            to rebuild the same commit with packaging changes;
+                            new commits get a new --koha-version
+                            (<X.Y.Z>lmscloud1, lmscloud2, ...)
   --security-branches LIST  Cherry-pick held-back security/fix/* branches onto
                             the build base: 'all', or a comma-separated list of
                             names (the 'security/fix/' prefix is optional).
@@ -70,6 +76,10 @@ while [[ $# -gt 0 ]]; do
             OUTPUT_DIR="$2"
             shift 2
             ;;
+        --revision)
+            REVISION="$2"
+            shift 2
+            ;;
         --security-branches)
             SECURITY_BRANCHES="$2"
             shift 2
@@ -94,6 +104,11 @@ done
 if [[ -z "${KOHA_VERSION}" || -z "${KOHA_BRANCH}" ]]; then
     echo "Error: --koha-version and --koha-branch are required" >&2
     usage
+    exit 1
+fi
+
+if [[ ! "${REVISION}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: --revision must be a positive integer, got '${REVISION}'" >&2
     exit 1
 fi
 
@@ -128,6 +143,7 @@ rm -f "${OUTPUT_DIR}"/*.deb \
 
 echo "=== Phase A: Building koha-common .deb ==="
 echo "Koha version: ${KOHA_VERSION}"
+echo "Package version: ${KOHA_VERSION}-${REVISION}"
 echo "Koha branch: ${KOHA_BRANCH}"
 echo "Security branches: ${SECURITY_BRANCHES:-none}"
 echo "Builder image: ${BUILDER_IMAGE}"
@@ -161,6 +177,7 @@ set -e
 KOHA_VERSION="$1"
 KOHA_BRANCH="$2"
 SECURITY_BRANCHES="$3"
+DEB_REVISION="$4"
 
 echo "=========================================="
 echo "Building version: ${KOHA_VERSION}"
@@ -192,6 +209,7 @@ ln -s ${BUILD_DIR}/workspace /tmp/koha-common
 BASE_SHA=$(git rev-parse HEAD)
 {
     echo "koha_version: ${KOHA_VERSION}"
+    echo "deb_version: ${KOHA_VERSION}-${DEB_REVISION}"
     echo "base: ${KOHA_BRANCH} ${BASE_SHA}"
 } > /tmp/build-manifest.txt
 
@@ -256,7 +274,8 @@ echo "built_tree: $(git rev-parse HEAD^{tree})" >> /tmp/build-manifest.txt
 echo "[3/6] Building commit: $(git rev-parse --short HEAD) on $(git branch --show-current)"
 
 # Apply the Koha-source patch: forces binary-only dpkg-buildpackage
-# (drops the source package build). A real patch file (not sed) so
+# (drops the source package build) and takes the Debian revision from
+# DEB_REVISION instead of a fixed -1. A real patch file (not sed) so
 # upstream drift fails loudly.
 echo "    Applying Koha-source patch..."
 patch -p1 --no-backup-if-mismatch < /patches/phase-a-koha-source.patch
@@ -264,6 +283,7 @@ patch -p1 --no-backup-if-mismatch < /patches/phase-a-koha-source.patch
 # Run build
 echo "[4/6] Starting package build (this may take several minutes)..."
 export KOHA_VERSION="${KOHA_VERSION}"
+export DEB_REVISION="${DEB_REVISION}"
 if [[ -f .github/scripts/build-koha.sh ]]; then
     bash .github/scripts/build-koha.sh 2>&1
 else
@@ -278,6 +298,13 @@ if [[ ! -d /tmp/debian ]]; then
     exit 1
 fi
 ls -la /tmp/debian/
+
+# The patch is what carries the revision into build-koha.sh; check it took
+built_version=$(dpkg-deb -f /tmp/debian/koha-common_*_all.deb Version)
+if [[ "${built_version}" != "${KOHA_VERSION}-${DEB_REVISION}" ]]; then
+    echo "Error: built koha-common is ${built_version}, expected ${KOHA_VERSION}-${DEB_REVISION}"
+    exit 1
+fi
 
 shopt -s nullglob
 artifacts=(/tmp/debian/*.deb /tmp/debian/*.changes /tmp/debian/*.tar.gz /tmp/debian/*.dsc)
@@ -318,7 +345,7 @@ docker run --rm \
     -v "${LMSC_SYNC_REPO}:/workspace:ro" \
     -v "${OUTPUT_DIR}:/output" \
     "${BUILDER_IMAGE}" \
-    bash /run-build.sh "${KOHA_VERSION}" "${KOHA_BRANCH}" "${SECURITY_BRANCHES}" 2>&1
+    bash /run-build.sh "${KOHA_VERSION}" "${KOHA_BRANCH}" "${SECURITY_BRANCHES}" "${REVISION}" 2>&1
 
 echo ""
 echo "=== Phase A Complete ==="
@@ -329,6 +356,7 @@ if [[ -n "${WITH_L10N}" ]]; then
     echo ""
     "${SCRIPT_DIR}/build-l10n-package.sh" \
         --koha-version "${KOHA_VERSION}" \
+        --revision "${REVISION}" \
         --builder-image "${BUILDER_IMAGE}" \
         --output-dir "${OUTPUT_DIR}"
 fi

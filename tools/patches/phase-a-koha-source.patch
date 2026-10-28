@@ -1,11 +1,20 @@
 --- a/.github/scripts/build-koha.sh	2026-04-15 19:16:50
 +++ b/.github/scripts/build-koha.sh	2026-04-15 19:16:50
+@@ -24,7 +24,7 @@
+ 
+ # Update the changelog with our version
+ echo "Updating changelog..."
+-deb_version="${KOHA_VERSION}-1"
++deb_version="${KOHA_VERSION}-${DEB_REVISION:-1}"
+ 
+ # Set environment variables for dch to avoid interactive prompts
+ export DEBEMAIL="$BUILD_EMAIL"
 @@ -55,7 +55,7 @@
-
+ 
  # Run dpkg-buildpackage with TMPDIR set to writable location
  echo "Running dpkg-buildpackage with TMPDIR=/tmp..."
 -dpkg-buildpackage -us -uc -d
 +dpkg-buildpackage -us -uc -d -b
  BUILD_STATUS=$?
-
+ 
  echo "Build completed with status: $BUILD_STATUS"

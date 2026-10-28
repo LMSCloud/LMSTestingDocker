@@ -38,14 +38,14 @@ export LMSC_SYNC_REPO="/path/to/Koha-LMSCloud"
 
 # Build .deb and image for local use (arm64)
 ./tools/build-image.sh \
-  --koha-version <X.Y.Z>lmscloud \
+  --koha-version <X.Y.Z>lmscloud<N> \
   --koha-branch <koha-branch> \
   --ktd-branch 25.11 \
   --platforms linux/arm64
 
 # Multi-arch + push to ghcr.io (needs PAT with write:packages)
 ./tools/build-image.sh \
-  --koha-version <X.Y.Z>lmscloud \
+  --koha-version <X.Y.Z>lmscloud<N> \
   --koha-branch <koha-branch> \
   --ktd-branch 25.11 \
   --platforms linux/amd64,linux/arm64 \
@@ -66,16 +66,36 @@ want to keep somewhere else before the next run.
 
 | File | Purpose |
 | ---- | ------- |
-| `koha-common_<version>-1_all.deb` | Koha itself; what the image and instance hosts install |
-| `koha-l10n_<version>-1_all.deb` | Translations (PO files), only with `--with-l10n` |
+| `koha-common_<version>-<revision>_all.deb` | Koha itself; what the image and instance hosts install |
+| `koha-l10n_<version>-<revision>_all.deb` | Translations (PO files), only with `--with-l10n` |
 | `koha-core`, `koha`, `koha-full`, `koha-deps`, `koha-perldeps` | Alternative and meta packages; not needed by the image or instance hosts |
 | `build-manifest.txt` | Where the packages came from (below) |
 
+### Versions
+
+Every build that leaves this machine gets its own version, following the
+Debian convention for derived packages (counter starts at 1; the revision
+means packaging-only changes):
+
+| Change | `--koha-version` | `--revision` | Package version |
+| ------ | ---------------- | ------------ | --------------- |
+| First LMSCloud release on 25.11.10 | `25.11.10lmscloud1` | 1 (default) | `25.11.10lmscloud1-1` |
+| New Koha-LMSCloud commits, same upstream version | `25.11.10lmscloud2` | 1 | `25.11.10lmscloud2-1` |
+| Same commit, packaging-only rebuild | `25.11.10lmscloud1` | 2 | `25.11.10lmscloud1-2` |
+
+Hosts pin the exact version, so two different builds under one version are
+indistinguishable to them. Versions up to 25.11.09 have no counter
+(`25.11.09lmscloud-1`); `lmscloud1` sorts above them. Docker tags allow
+neither `+` nor `~`, so neither appears in our versions.
+
+### Translations
+
 To build the translations at the same version as Koha, add `--with-l10n`
 (with `L10N_REPO` set) to `build-package.sh` or `build-image.sh`, or run
-`tools/build-l10n-package.sh --koha-version <X.Y.Z>lmscloud` afterwards. The
-fork's `debian/changelog` stays at community's version, so the script sets
-`<X.Y.Z>lmscloud-1` with `dch` in a throwaway clone; without that, apt
+`tools/build-l10n-package.sh --koha-version <X.Y.Z>lmscloud<N>` afterwards
+(with the same `--revision`). The fork's `debian/changelog` stays at
+community's version, so the script sets the koha-common version with `dch` in a
+throwaway clone; without that, apt
 would treat our koha-l10n as community's and skip it. It refuses to build
 next to a koha-common of a different version.
 
@@ -83,6 +103,7 @@ next to a koha-common of a different version.
 
 ```
 koha_version: 25.11.09lmscloud
+deb_version: 25.11.09lmscloud-1
 base: master d14828a299a481aaaae7b45d3b0199c157b7c880
 built_tree: 1972a6bb9784e2feaf66cdcd447ef8655a3d95c6
 l10n: 25.11 6db2b133144511c17fd098eba9317ef8589eee71
@@ -102,7 +123,7 @@ snapshots. Keep the manifest next to the packages wherever they go.
 Instance hosts need `koha-common` and `koha-l10n`, installed together:
 
 ```bash
-apt install ./koha-common_<version>-1_all.deb ./koha-l10n_<version>-1_all.deb
+apt install ./koha-common_<version>_all.deb ./koha-l10n_<version>_all.deb
 ```
 
 - koha-common depends on `koha-l10n` without a version, so an installed
@@ -110,7 +131,7 @@ apt install ./koha-common_<version>-1_all.deb ./koha-l10n_<version>-1_all.deb
 - The remaining dependencies come from Debian and the Koha community apt
   repository; use its versioned suite (e.g. `25.11`), not `stable`.
 - Pin both packages to the exact version and `apt-mark hold` them:
-  `<X.Y.Z>lmscloud-1` sorts below any later community release, which apt
+  `<X.Y.Z>lmscloud<N>-1` sorts below any later community release, which apt
   would otherwise install as an upgrade.
 - The packages carry PO files only. Run `koha-translate --update de-DE` (or
   `--install`) per instance afterwards, or the instance keeps its old
@@ -143,12 +164,19 @@ push. Package names, versions and changelog do not mention the fixes.
 
 | Platform                              | Image                                              |
 | ------------------------------------- | -------------------------------------------------- |
-| `linux/arm64`                         | `<registry>/lmscloud-koha-aarch64:<version>`       |
-| `linux/amd64`                         | `<registry>/lmscloud-koha-x86_64:<version>`        |
-| multi-arch                            | `<registry>/lmscloud-koha:<version>` (no suffix)   |
+| `linux/arm64`                         | `<registry>/lmscloud-koha-aarch64:<tag>`           |
+| `linux/amd64`                         | `<registry>/lmscloud-koha-x86_64:<tag>`            |
+| multi-arch                            | `<registry>/lmscloud-koha:<tag>` (no suffix)       |
+| CI image (`build-ci-image.sh`)        | `<registry>/lmscloud-koha-ci:<tag>`                |
 
-The `lmscloud` suffix in the version (e.g. `25.11.03lmscloud`) is stripped
-when forming the tag — the registry namespace already says `lmscloud-koha`.
+Tags come from the version of the koha-common `.deb` that went into the image
+(`tools/lib/image-tags.sh`):
+
+| Package version | Tags |
+| --------------- | ---- |
+| `25.11.10lmscloud1-1` | `25.11.10-lmscloud1`, `25.11.10` (rolling) |
+| `25.11.10lmscloud1-2` | `25.11.10-lmscloud1-2`, `25.11.10` (rolling) |
+| `25.11.09lmscloud-1` (no counter) | `25.11.09` |
 
 The default `<registry>` is `ghcr.io/lmscloudpauld` (the namespace this
 repo's pipeline currently publishes to). Override with `LMS_REGISTRY` (or
@@ -156,9 +184,10 @@ repo's pipeline currently publishes to). Override with `LMS_REGISTRY` (or
 
 ### Provenance and rollback
 
-The version tag is rolling — every rebuild of the same Koha version overwrites
-it. Alongside it, tag each push with the short commit of the Koha-LMSCloud tree
-it was built from:
+The `<X.Y.Z>` tag is rolling — every build of the same upstream version
+overwrites it; the `-lmscloud<N>` tag names one release. Alongside them, tag
+each push with the short commit of the Koha-LMSCloud tree it was built from
+(`build-ci-image.sh` does this itself):
 
 | Purpose                       | Example                             |
 | ----------------------------- | ----------------------------------- |

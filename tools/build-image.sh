@@ -10,6 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KOHA_VERSION=""
 KOHA_BRANCH=""
 KTD_BRANCH=""
+REVISION="1"
 PLATFORMS="linux/amd64,linux/arm64"
 PUSH=""
 SKIP_PHASE_A=""
@@ -25,8 +26,8 @@ Build LMSCloud Koha Docker image in two phases:
   Phase B: Build KTD Docker image with the locally-built .deb
 
 Required:
-  --koha-version VERSION    Version string (e.g. <X.Y.Z>lmscloud — the
-                            'lmscloud' suffix is stripped from the image tag)
+  --koha-version VERSION    Version string: <X.Y.Z>lmscloud<N>, N counting
+                            releases at the same upstream version
   --koha-branch BRANCH      Git branch in the Koha-LMSCloud checkout to build from
   --ktd-branch BRANCH       KTD branch to base image on (e.g., 25.11, 26.05)
 
@@ -34,6 +35,8 @@ Optional:
   --platforms PLATFORMS     Comma-separated platforms (default: ${PLATFORMS})
   --push                    Push image after build
   --skip-phase-a            Skip .deb build (use existing in out/debian/)
+  --revision N              Debian revision for Phase A (default: ${REVISION};
+                            see build-package.sh --help)
   --security-branches LIST  Include held-back security/fix/* branches in Phase A
                             ('all' or a comma-separated list; see
                             build-package.sh --help). Refuses --push: the
@@ -107,6 +110,10 @@ while [[ $# -gt 0 ]]; do
             SKIP_PHASE_A="yes"
             shift
             ;;
+        --revision)
+            REVISION="$2"
+            shift 2
+            ;;
         --security-branches)
             SECURITY_BRANCHES="$2"
             shift 2
@@ -173,6 +180,7 @@ if [[ -z "${SKIP_PHASE_A}" ]]; then
     "${SCRIPT_DIR}/build-package.sh" \
         --koha-version "${KOHA_VERSION}" \
         --koha-branch "${KOHA_BRANCH}" \
+        --revision "${REVISION}" \
         --security-branches "${SECURITY_BRANCHES}" \
         ${WITH_L10N}
     echo ""

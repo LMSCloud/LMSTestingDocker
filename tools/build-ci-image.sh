@@ -72,7 +72,9 @@ fi
 KOHA_VERSION="$(sed -n 's/^koha_version: //p' "${MANIFEST}")"
 BASE_SHA="$(sed -n 's/^base: [^ ]* //p' "${MANIFEST}")"
 BUILT_TREE="$(sed -n 's/^built_tree: //p' "${MANIFEST}")"
-DEB_VERSION="${KOHA_VERSION}-1"
+DEB_VERSION="$(sed -n 's/^deb_version: //p' "${MANIFEST}")"
+# Manifests from before --revision have no deb_version line; those were all -1
+DEB_VERSION="${DEB_VERSION:-${KOHA_VERSION}-1}"
 DEB="${DEB_DIR}/koha-common_${DEB_VERSION}_all.deb"
 
 if [[ ! -f "${DEB}" ]]; then
@@ -89,8 +91,14 @@ if [[ "$(git -C "${LMSC_SYNC_REPO}" rev-parse "${BASE_SHA}^{tree}")" != "${BUILT
     exit 1
 fi
 
-# Image tags drop the lmscloud suffix, as for the KTD images
-IMAGE="${REGISTRY}/lmscloud-koha-ci:${KOHA_VERSION%lmscloud}"
+# Same tags as the KTD images, plus a commit-pinned alias of the first
+source "${SCRIPT_DIR}/lib/image-tags.sh"
+image_tags_out="$(image_tags "${DEB_VERSION}")" || exit 1
+tag_args=()
+while IFS= read -r tag; do
+    tag_args+=(-t "${REGISTRY}/lmscloud-koha-ci:${tag}")
+done <<< "${image_tags_out}"
+IMAGE="${REGISTRY}/lmscloud-koha-ci:${image_tags_out%%$'\n'*}"
 IMAGE_SHA_TAG="${IMAGE}-${BASE_SHA:0:7}"
 
 CONTEXT="${PROJECT_ROOT}/.cache/ci-context"
@@ -116,7 +124,7 @@ docker buildx build \
     --build-arg "KOHA_DEB_VERSION=${DEB_VERSION}" \
     --label "org.opencontainers.image.revision=${BASE_SHA}" \
     --label "org.opencontainers.image.version=${DEB_VERSION}" \
-    -t "${IMAGE}" \
+    "${tag_args[@]}" \
     -t "${IMAGE_SHA_TAG}" \
     "${CONTEXT}"
 
