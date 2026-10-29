@@ -211,6 +211,31 @@ starts the instance under Plack and checks that the OPAC, the staff
 interface and the REST API answer. It needs both `.deb`s, so build with
 `--with-l10n`, and a newer version than the image has.
 
+### Dependency check
+
+Phase A never checks dependencies (`-d`, and the builder lacks most of
+them), and installing checks only what `debian/control` declares. A module
+the code uses but `control` lacks installs fine and fails at runtime, on a
+fresh host only: existing hosts often have it from earlier. The CI image has
+only koha-common's declared dependencies plus a few test libraries, so
+`tools/test-modules.sh` loads every `C4::` and `Koha::` module in it and
+lists those that fail, with the module they could not find:
+
+```bash
+./tools/test-modules.sh --image ghcr.io/lmscloudpauld/lmscloud-koha-ci:<tag>
+```
+
+It takes about 3 minutes. Scripts are not loaded, since loading runs them.
+
+### Before uploading a set
+
+A set is published only after, in this order:
+
+1. `build-ci-image.sh` from the set: a fresh install on plain Debian with
+   the community repository, the way a new host gets it;
+2. `test-modules.sh` against that image;
+3. `test-upgrade.sh` from the previous release's CI image.
+
 ## Including held-back security fixes
 
 Unreleased security fixes are kept as local `security/fix/*` branches in the
