@@ -381,6 +381,20 @@ docker run --rm \
     "${BUILDER_IMAGE}" \
     bash /run-build.sh "${KOHA_VERSION}" "${KOHA_BRANCH}" "${SECURITY_BRANCHES}" "${REVISION}" 2>&1
 
+# Besides the sources, two inputs shape the packages: this repo (the
+# Koha-source patch, version, maintainer and changelog settings) and the
+# builder image. With these lines the manifest is enough to rebuild a set
+packaging="$(git -C "${PROJECT_ROOT}" rev-parse HEAD)"
+if [[ -n "$(git -C "${PROJECT_ROOT}" status --porcelain -- tools)" ]]; then
+    packaging+=" (uncommitted changes in tools/)"
+fi
+builder="$(docker image inspect --format '{{index .RepoDigests 0}}' "${BUILDER_IMAGE}" 2>/dev/null)" \
+    || builder="${BUILDER_IMAGE} (local image, no registry digest)"
+{
+    echo "packaging: ${packaging}"
+    echo "builder: ${builder}"
+} >> "${OUTPUT_DIR}/build-manifest.txt"
+
 echo ""
 echo "=== Phase A Complete ==="
 echo "Built packages in: ${OUTPUT_DIR}"

@@ -123,6 +123,8 @@ koha_version: 25.11.09lmscloud
 deb_version: 25.11.09lmscloud-1
 base: master d14828a299a481aaaae7b45d3b0199c157b7c880
 built_tree: 1972a6bb9784e2feaf66cdcd447ef8655a3d95c6
+packaging: d0d2ff93713ea03630df83d54dde843a2deca080
+builder: ghcr.io/lmscloudpauld/koha-builder@sha256:4494146e39b56c56286feba685a3bd1463717b1b97424a12648cd5827f386d98
 l10n: 25.11 6db2b133144511c17fd098eba9317ef8589eee71
 l10n_tree: facd38d62a74472eae6bdfef041742999365ce98
 l10n_version: 25.11.09lmscloud-1
@@ -133,7 +135,25 @@ that actually went into the package, after any security branches. Without
 them it equals `git rev-parse <base>^{tree}`. The `l10n` lines appear with
 `--with-l10n`. `l10n_tree` identifies the translations even when the same
 content is pushed under a different commit, as with the fork's parentless
-snapshots. Keep the manifest next to the packages wherever they go.
+snapshots. `packaging` is the commit of this repo that ran the build
+(marked if `tools/` had uncommitted changes), `builder` the exact builder
+image. Keep the manifest next to the packages wherever they go.
+
+### Rebuilding a set
+
+Builds are binary-only (`dpkg-buildpackage -b`), so there is no `.dsc`
+source package; the manifest takes its place. To rebuild a set, check out
+`packaging` here, put a branch at `base` in Koha-LMSCloud (with the same
+security branches at the commits in the `security:` lines, if any) and at `l10n` in
+koha-l10n, and run `build-package.sh` with the `koha_version`, the revision
+from `deb_version` and `LMS_BUILDER_IMAGE` set to `builder`. Check the
+result against `built_tree` and `l10n_tree`. The packages carry the same
+content but are not byte-identical (the changelog date differs).
+
+`koha_<version>.orig.tar.gz` is `git archive` of the built tree: the exact
+source, including any security branches. Keep it with the set as a copy
+that survives deleted branches, but never publish it while it contains
+unreleased fixes. Hosts don't need it.
 
 ### Installing on instance hosts
 
