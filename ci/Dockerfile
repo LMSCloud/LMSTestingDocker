@@ -1,9 +1,11 @@
-# CI image: our koha-common .deb installed the way a host installs it, with
-# one instance whose database is fully set up at build time. Starting a
-# container only starts MariaDB and memcached, so tests can run within seconds.
+# CI image: our koha-common and koha-l10n installed the way a host installs
+# them, with one instance whose database is fully set up at build time.
+# Starting a container only starts MariaDB and memcached, so tests can run
+# within seconds.
 #
 # Built by tools/build-ci-image.sh, which provides the build context:
-#   koha-common.deb   the package to install
+#   koha-common.deb   the packages to install, from the same build
+#   koha-l10n.deb
 #   koha-t.tar        Koha's t/ from the commit the package was built from
 
 FROM debian:bookworm-slim
@@ -37,19 +39,24 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # As in Phase B: pin the exact version so apt cannot substitute the community
-# package, install with apt so dependencies resolve as on a host, then assert
-# and hold
+# packages, install both in one apt transaction so dependencies resolve as on
+# a host (koha-common's unversioned koha-l10n dependency would otherwise pull
+# community's), then assert and hold
 RUN --mount=type=bind,source=koha-common.deb,target=/tmp/koha-common.deb \
+    --mount=type=bind,source=koha-l10n.deb,target=/tmp/koha-l10n.deb \
     test -n "${KOHA_DEB_VERSION}" \
-    && printf 'Package: koha-common\nPin: version %s\nPin-Priority: 1001\n' \
-         "${KOHA_DEB_VERSION}" > /etc/apt/preferences.d/99-lmscloud-koha-common \
+    && for p in koha-common koha-l10n; do \
+         printf 'Package: %s\nPin: version %s\nPin-Priority: 1001\n' \
+           "${p}" "${KOHA_DEB_VERSION}" > "/etc/apt/preferences.d/99-lmscloud-${p}"; \
+       done \
     && apt-get update \
-    && apt-get -y install --no-install-recommends /tmp/koha-common.deb \
+    && apt-get -y install --no-install-recommends /tmp/koha-l10n.deb /tmp/koha-common.deb \
     && dpkg -s koha-common | sed -n 's/^Version: //p' | grep -qx "${KOHA_DEB_VERSION}" \
-    && apt-mark hold koha-common \
+    && dpkg -s koha-l10n | sed -n 's/^Version: //p' | grep -qx "${KOHA_DEB_VERSION}" \
+    && apt-mark hold koha-common koha-l10n \
     && /etc/init.d/koha-common stop \
     && rm -rf /var/lib/apt/lists/* \
-    || { echo "ERROR: koha-common ${KOHA_DEB_VERSION} did not install cleanly (see above)" >&2; exit 1; }
+    || { echo "ERROR: koha-common and koha-l10n ${KOHA_DEB_VERSION} did not install cleanly (see above)" >&2; exit 1; }
 
 # Test-only libraries that koha-common does not depend on (the test subset of
 # KTD's koha-dev list), plus sudo for koha-shell

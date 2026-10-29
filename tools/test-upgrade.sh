@@ -134,10 +134,11 @@ grep -q "^ ${CONFFILE} 0\{32\}$" /var/lib/dpkg/status \
 find /etc -name '*.dpkg-*' | sort > /tmp/dpkg-files.before
 
 echo "[2/5] Installing as on a host"
-# The CI image pins and holds its own version; a host pins the exact new
-# versions of both packages at priority 1000 and holds nothing
-rm -f /etc/apt/preferences.d/99-lmscloud-koha-common
-apt-mark unhold koha-common >/dev/null
+# The CI image pins and holds its own versions (older images: koha-common
+# only); a host pins the exact new versions of both packages at priority 1000
+# and holds nothing
+rm -f /etc/apt/preferences.d/99-lmscloud-koha-common /etc/apt/preferences.d/99-lmscloud-koha-l10n
+apt-mark unhold koha-common koha-l10n >/dev/null
 printf 'Package: koha-common\nPin: version %s\nPin-Priority: 1000\n' "${new_common}" > /etc/apt/preferences.d/koha-common
 printf 'Package: koha-l10n\nPin: version %s\nPin-Priority: 1000\n' "${new_l10n}" > /etc/apt/preferences.d/koha-l10n
 

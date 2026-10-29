@@ -198,8 +198,9 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
   `--install`) per instance afterwards, or the instance keeps its old
   translations.
 
-The image does not use our koha-l10n: it gets community's through
-koha-common's dependency.
+The KTD image (Phase B) does not use our koha-l10n: it gets community's
+through koha-common's dependency. The CI image installs ours, from the same
+build, so `build-ci-image.sh` needs a `--with-l10n` build.
 
 ### Upgrade test
 
@@ -243,8 +244,8 @@ It takes about 3 minutes. Scripts are not loaded, since loading runs them.
 
 A set is published only after, in this order:
 
-1. `build-ci-image.sh` from the set: a fresh install on plain Debian with
-   the community repository, the way a new host gets it;
+1. `build-ci-image.sh` from the set: a fresh install of both packages on
+   plain Debian with the community repository, the way a new host gets it;
 2. `test-modules.sh` against that image;
 3. `test-upgrade.sh` from the previous release's CI image.
 

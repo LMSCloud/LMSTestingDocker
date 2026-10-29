@@ -17,8 +17,8 @@ usage() {
     cat <<EOF
 Usage: $0 [OPTIONS]
 
-Build the CI image: the koha-common .deb from a Phase A output directory,
-installed with apt, and one instance (kohadev) whose database is set up at
+Build the CI image: the koha-common and koha-l10n .debs from a Phase A
+output directory (built with --with-l10n), installed with apt, and one instance (kohadev) whose database is set up at
 build time. The Koha t/ directory comes from the commit in the directory's
 build-manifest.txt.
 
@@ -76,9 +76,16 @@ DEB_VERSION="$(sed -n 's/^deb_version: //p' "${MANIFEST}")"
 # Manifests from before --revision have no deb_version line; those were all -1
 DEB_VERSION="${DEB_VERSION:-${KOHA_VERSION}-1}"
 DEB="${DEB_DIR}/koha-common_${DEB_VERSION}_all.deb"
+L10N_DEB="${DEB_DIR}/koha-l10n_${DEB_VERSION}_all.deb"
 
 if [[ ! -f "${DEB}" ]]; then
     echo "Error: ${DEB} not found" >&2
+    exit 1
+fi
+# Hosts get both packages; without ours, the image would get community's
+# koha-l10n through koha-common's unversioned dependency
+if [[ ! -f "${L10N_DEB}" ]]; then
+    echo "Error: ${L10N_DEB} not found; build the package with --with-l10n" >&2
     exit 1
 fi
 
@@ -109,6 +116,7 @@ trap 'rm -rf "${CONTEXT}"' EXIT
 cp "${PROJECT_ROOT}"/ci/Dockerfile "${PROJECT_ROOT}"/ci/setup-instance.sh "${PROJECT_ROOT}"/ci/koha-ci-start "${CONTEXT}/"
 chmod +x "${CONTEXT}/setup-instance.sh" "${CONTEXT}/koha-ci-start"
 cp "${DEB}" "${CONTEXT}/koha-common.deb"
+cp "${L10N_DEB}" "${CONTEXT}/koha-l10n.deb"
 git -C "${LMSC_SYNC_REPO}" archive --format=tar -o "${CONTEXT}/koha-t.tar" "${BASE_SHA}" t
 
 echo "=== Building CI image ==="
