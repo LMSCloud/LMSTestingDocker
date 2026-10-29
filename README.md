@@ -148,7 +148,8 @@ them it equals `git rev-parse <base>^{tree}`. The `l10n` lines appear with
 content is pushed under a different commit, as with the fork's parentless
 snapshots. `packaging` is the commit of this repo that ran the build
 (marked if `tools/` had uncommitted changes), `builder` the exact builder
-image. Keep the manifest next to the packages wherever they go.
+image. The builder is pinned by digest in `tools/lib/builder-image.sh`, so
+a tag pushed over cannot change a build; `LMS_BUILDER_IMAGE` overrides it. Keep the manifest next to the packages wherever they go.
 
 ### Rebuilding a set
 

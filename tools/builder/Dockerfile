@@ -2,7 +2,7 @@
 # the previous published image, so rebuilding needs registry access to nothing
 # but the immediate parent; the steps v1.1.0 added (disabling the stale yarn apt
 # source, baking in libtest-nowarnings-perl) live in this file's git history.
-FROM ghcr.io/lmscloudpauld/koha-builder:v1.1.0
+FROM ghcr.io/lmscloudpauld/koha-builder:v1.1.0@sha256:89a170dce7dbe5768540c013a13d950e9c5fdada5a541d7f458865af218f57de
 
 # The base image runs as the "builder" user. Switch to root for apt
 # operations, then restore at the end.
