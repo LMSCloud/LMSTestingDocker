@@ -163,9 +163,12 @@ result against `built_tree` and `l10n_tree`. The packages carry the same
 content but are not byte-identical (the changelog date differs).
 
 `koha_<version>.orig.tar.gz` is `git archive` of the built tree: the exact
-source, including any security branches. Keep it with the set as a copy
-that survives deleted branches, but never publish it while it contains
-unreleased fixes. Hosts don't need it.
+source, including any security branches. Keep it with the set, not with
+the published packages: hosts don't need it.
+
+Uploading a set built with `--security-branches` discloses the fixes: the
+packages carry the patched Perl modules as plain text, and anyone who gets
+them can diff them against the previous release.
 
 ### Installing on instance hosts
 
