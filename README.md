@@ -105,6 +105,17 @@ The build fails if the built package carries a different maintainer.
 `apt-cache show koha-common` and `/usr/share/doc/koha-common/changelog.Debian.gz`
 on a host then say where a package came from.
 
+### debhelper level
+
+Koha's `debian/compat` says 9, but `build-koha.sh` exports `DH_COMPAT=11`,
+and has since it was added; every package built with it, 22.11 and 25.11,
+is level 11. Community builds at 9. The difference is in the generated
+maintainer scripts only: ours also enable `koha-common.service` through
+`deb-systemd-helper`, make `/etc/init.d/koha-common` non-executable on
+remove and clean up the systemd state on purge. We keep 11 for continuity
+with the packages built so far. A host switching from community packages to ours
+gets the service re-enabled on install even if it had been disabled.
+
 ### Translations
 
 To build the translations at the same version as Koha, add `--with-l10n`
