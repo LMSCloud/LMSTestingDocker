@@ -14,6 +14,7 @@ tools/build-image.sh          Orchestrator: Phase A, then Phase B
 tools/build-package.sh        Phase A: Koha packages from a Koha-LMSCloud branch
 tools/build-l10n-package.sh   koha-l10n package from the koha-l10n fork
 tools/build-ktd-image.sh      Phase B: KTD image with the koha-common package
+tools/container/              Scripts the tools/ scripts run inside containers
 tools/patches/                Koha-source and per-branch Dockerfile patches
 tools/builder/                Dockerfile of the koha-builder image
 tools/install-node-modules.sh Install node_modules via a Linux Node container
