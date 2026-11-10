@@ -7,12 +7,11 @@ debhelper level and changelog distribution. They are not byte-identical, and
 a set comes from one recipe or the other, never both: a version names one
 build (see [release.md](release.md#versions)).
 
-Phase A is the default and the one to prefer: its build environment is
-pinned and recorded, it builds only committed code, and it sets and checks
-everything below by itself. Use this recipe where Phase A cannot run, and
-follow it as written: pbuilder's and `build-git-snapshot`'s defaults give
-packages that differ from ours without failing (debhelper level 9,
-community's maintainer, a `testing` changelog, a koha-l10n apt skips).
+Phase A does the settings below by itself and records its build
+environment by digest. Here they are part of the steps, so the steps matter
+as written: pbuilder's and `build-git-snapshot`'s defaults are made for
+community's packages (debhelper level 9, community's maintainer, a
+`testing` changelog, koha-l10n at the fork's version).
 
 Not covered here: `--security-branches`. Build those with Phase A.
 
@@ -146,7 +145,8 @@ cd "$OUT/koha"
     echo "deb_version: $VER"
     echo "base: master $(git rev-parse HEAD)"
     echo "built_tree: $(git rev-parse 'HEAD^{tree}')"
-    echo "packaging: pbuilder bookworm"
+    echo "packaging: pbuilder recipe (docs/pbuilder.md)"
+    echo "builder: pbuilder bookworm chroot"
     echo "l10n: 25.11 $(git -C ../koha-l10n rev-parse HEAD)"
     echo "l10n_tree: $(git -C ../koha-l10n rev-parse 'HEAD^{tree}')"
     echo "l10n_version: $VER"
@@ -162,6 +162,28 @@ export LMSC_SYNC_REPO=/path/to/Koha-LMSCloud
 ./tools/test-modules.sh --image ghcr.io/lmscloudpauld/lmscloud-koha-ci:25.11.10-lmscloud<N>
 ./tools/test-upgrade.sh --from ghcr.io/lmscloudpauld/lmscloud-koha-ci:25.11.10-lmscloud<N-1> --deb-dir "$OUT"
 ```
+
+## The set
+
+A set is the same as from Phase A: `koha-common_<VER>_all.deb` and
+`koha-l10n_<VER>_all.deb`, with their sha256 sums for the upload, and kept
+together with `build-manifest.txt` and the `.buildinfo` files:
+
+```bash
+sha256sum "$OUT"/koha-{common,l10n}_${VER}_all.deb
+```
+
+Building needs only pbuilder. The checks in step 4 run in Docker, on any
+machine that has the output directory; they are the same checks every set
+gets before it is published, and they look at:
+
+- a fresh install on plain Debian with the community repository
+- modules the code uses but koha-common's runtime dependencies do not
+  declare, which install fine and fail at runtime on new hosts. pbuilder
+  checks only the build dependencies, and the build does not load the
+  modules
+- the upgrade from the previous release: schema upgrade, conffile
+  handling, and the OPAC, staff interface and REST API answering
 
 ## Differences from Phase A
 
