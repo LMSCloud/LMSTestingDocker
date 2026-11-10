@@ -135,6 +135,14 @@ export DEB_DISTRIBUTION="${KOHA_VERSION%.*}"
 # The base commit only; the manifest records any security branches
 export CHANGELOG_TEXT="LMSCloud build of Koha-LMSCloud ${KOHA_BRANCH} @ ${BASE_SHA:0:10}"
 
+# Koha's build is serial only because build-koha.sh says so: with make in
+# parallel, the Perl part of the build looks for api/v1/swagger/swagger_bundle.json
+# before the JS part has generated it, and the build fails
+if ! grep -q '^export DEB_BUILD_OPTIONS="nocheck parallel=1"$' .github/scripts/build-koha.sh; then
+    echo "Error: .github/scripts/build-koha.sh no longer builds with parallel=1"
+    exit 1
+fi
+
 # Run build
 echo "[4/6] Starting package build (this may take several minutes)..."
 export KOHA_VERSION="${KOHA_VERSION}"

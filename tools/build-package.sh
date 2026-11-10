@@ -183,7 +183,10 @@ fi
 # dpkg-buildpackage and apt-get can read the rest of a script from stdin,
 # silently cutting the build short after Koha's build-koha.sh returns
 echo "Starting build container (output may take a moment to appear)..."
+# A fixed hostname: the build records it in the package (koha-install-log),
+# and the container ID would differ on every build
 docker run --rm \
+    --hostname koha-build \
     -e "PYTHONUNBUFFERED=1" \
     -e "DEBIAN_FRONTEND=noninteractive" \
     -e "DEBUG=${DEBUG:-}" \
