@@ -66,7 +66,7 @@ For a KTD dev image instead:
 ## Docs
 
 - [docs/release.md](docs/release.md): versions, each release step, the build
-  manifest, rebuilding a set, held-back security fixes
+  manifest, rebuilding a set, unreleased security fixes
 - [docs/packages.md](docs/packages.md): what the packages contain, and
   installing them on instance hosts
 - [docs/images.md](docs/images.md): image tags, running the KTD image, its

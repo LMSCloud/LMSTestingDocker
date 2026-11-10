@@ -37,10 +37,10 @@ Optional:
   --skip-phase-a            Skip .deb build (use existing in out/debian/)
   --revision N              Debian revision for Phase A (default: ${REVISION};
                             see build-package.sh --help)
-  --security-branches LIST  Include held-back security/fix/* branches in Phase A
-                            ('all' or a comma-separated list; see
-                            build-package.sh --help). Refuses --push: the
-                            image would publish unreleased fixes.
+  --security-branches LIST  Cherry-pick branches onto the Phase A base (names
+                            or patterns; see build-package.sh --help).
+                            Refuses --push: the image would publish
+                            unreleased fixes.
   --with-l10n               Also build koha-l10n at the same version in Phase A
                             (needs L10N_REPO; the image itself does not use it)
   -h, --help                Show this help

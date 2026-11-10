@@ -39,10 +39,11 @@ Optional:
                             to rebuild the same commit with packaging changes;
                             new commits get a new --koha-version
                             (<X.Y.Z>lmscloud1, lmscloud2, ...)
-  --security-branches LIST  Cherry-pick held-back security/fix/* branches onto
-                            the build base: 'all', or a comma-separated list of
-                            names (the 'security/fix/' prefix is optional).
-                            Applied in name order; any conflict aborts the build.
+  --security-branches LIST  Cherry-pick branches of the checkout onto the build
+                            base: a comma-separated list of branch names or
+                            git for-each-ref patterns (e.g. 'fix/*'). Applied
+                            in name order; a name or pattern without a match,
+                            or any conflict, aborts the build.
                             Also settable via SECURITY_BRANCHES.
   --with-l10n               Also build koha-l10n at the same version, via
                             build-l10n-package.sh (needs L10N_REPO)

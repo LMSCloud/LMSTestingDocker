@@ -47,47 +47,51 @@ BASE_SHA=$(git rev-parse HEAD)
     echo "base: ${KOHA_BRANCH} ${BASE_SHA}"
 } > /tmp/build-manifest.txt
 
-# Opt-in: held-back security fixes live only as local security/fix/* branches
-# in the host checkout, which the clone sees as origin/security/fix/*. Their
-# commits (BASE..branch) are cherry-picked onto the base in name order, so
-# the build is reproducible from the manifest. All or nothing: a conflict, or
-# a fix already contained in the base, fails the whole build rather than
-# producing a package with a partial set. The picks exist only in this
-# throwaway clone; it has no push access, and /workspace is mounted read-only.
+# Opt-in: branches of the host checkout (the clone sees them as origin/*),
+# given by name or git for-each-ref pattern. Their commits (BASE..branch) are
+# cherry-picked onto the base in name order, so the build is reproducible
+# from the manifest. All or nothing: a name or pattern that matches no
+# branch, a branch cut from a commit the base lacks, a conflict, or a fix
+# already contained in the base fails the whole build rather than producing a package with a partial set. The picks exist
+# only in this throwaway clone; it has no push access, and /workspace is
+# mounted read-only.
 if [[ -n "${SECURITY_BRANCHES}" ]]; then
     echo "    Including security branches (${SECURITY_BRANCHES})..."
-    if [[ "${SECURITY_BRANCHES}" == "all" ]]; then
-        mapfile -t sec_refs < <(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/security/fix/')
-        if [[ ${#sec_refs[@]} -eq 0 ]]; then
-            echo "Error: no security/fix/* branches in the source repo"
+    sec_refs=()
+    IFS=',' read -ra sec_names <<< "${SECURITY_BRANCHES}"
+    for name in "${sec_names[@]}"; do
+        name="${name// /}"
+        [[ -z "${name}" ]] && continue
+        if [[ "${name}" == *[\*?[]* ]]; then
+            mapfile -t matched < <(git for-each-ref --format='%(refname:short)' "refs/remotes/origin/${name}")
+        elif git rev-parse --verify --quiet "refs/remotes/origin/${name}^{commit}" >/dev/null; then
+            matched=("origin/${name}")
+        else
+            matched=()
+        fi
+        if [[ ${#matched[@]} -eq 0 ]]; then
+            echo "Error: no branch matches '${name}' in the source repo"
             exit 1
         fi
-    else
-        sec_refs=()
-        IFS=',' read -ra sec_names <<< "${SECURITY_BRANCHES}"
-        for name in "${sec_names[@]}"; do
-            name="${name// /}"
-            [[ -z "${name}" ]] && continue
-            ref="origin/security/fix/${name#security/fix/}"
-            if ! git rev-parse --verify --quiet "${ref}^{commit}" >/dev/null; then
-                echo "Error: no branch security/fix/${name#security/fix/} in the source repo"
-                exit 1
-            fi
-            sec_refs+=("${ref}")
-        done
-        mapfile -t sec_refs < <(printf '%s\n' "${sec_refs[@]}" | sort -u)
-    fi
+        sec_refs+=("${matched[@]}")
+    done
+    mapfile -t sec_refs < <(printf '%s\n' "${sec_refs[@]}" | sort -u)
     for ref in "${sec_refs[@]}"; do
         branch="${ref#origin/}"
-        # The branches sit on master; BASE..branch is only the fix if the
-        # base already contains the master commit the branch was cut from.
-        fork_point=$(git merge-base origin/master "${ref}")
-        if ! git merge-base --is-ancestor "${fork_point}" "${BASE_SHA}"; then
-            echo "Error: ${branch} sits on master @ ${fork_point:0:11}, which ${KOHA_BRANCH} does not contain;"
-            echo "       build from master or rebase the branch. Nothing was built."
-            exit 1
-        fi
         mapfile -t picks < <(git rev-list --reverse --no-merges "${BASE_SHA}..${ref}")
+        # BASE..branch is only the fix if none of it is on another branch: a
+        # branch cut from a commit the base does not contain carries the
+        # commits in between, and those are on the branch it was cut from.
+        mapfile -t other_refs < <(git for-each-ref --format='%(refname)' refs/remotes/origin \
+            | grep -Fvx -e refs/remotes/origin/HEAD -e "refs/remotes/${ref}")
+        for pick in "${picks[@]}"; do
+            on=$(git for-each-ref --contains "${pick}" --format='%(refname:lstrip=3)' "${other_refs[@]}" | head -n 1)
+            if [[ -n "${on}" ]]; then
+                echo "Error: ${branch} carries ${pick:0:11}, which is also on ${on} but not in the base;"
+                echo "       rebase the branch onto the base. Nothing was built."
+                exit 1
+            fi
+        done
         if [[ ${#picks[@]} -eq 0 ]]; then
             echo "Error: ${branch} has no commits beyond the base; drop it from the list"
             exit 1

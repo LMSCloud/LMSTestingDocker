@@ -183,27 +183,28 @@ content but are not byte-identical (the changelog date differs).
 source, including any security branches. Keep it with the set, not with
 the published packages: hosts don't need it.
 
-## Held-back security fixes
+## Unreleased security fixes
 
-Unreleased security fixes are kept as local `security/fix/*` branches in the
-Koha-LMSCloud checkout, on top of `master`. To build with them:
+Fixes that are not yet on the build branch can be included from branches of
+the Koha-LMSCloud checkout, cut from a commit the build base contains. Name
+the branches, or give `git for-each-ref` patterns:
 
 ```bash
-./tools/build-image.sh ... --security-branches all
-./tools/build-package.sh ... --security-branches <name>,<name>   # prefix optional
+./tools/build-package.sh ... --security-branches <branch>,<branch>
+./tools/build-image.sh ... --security-branches '<prefix>/*'
 ```
 
 The branches' commits are cherry-picked onto the build base, in name order,
 inside the builder's throwaway clone; the checkout is mounted read-only and
-nothing is pushed. It is all or nothing: an unknown branch, a branch with no
-commits beyond the base, a branch cut from a `master` commit the base does
-not contain, or a conflict stops the build before anything is built. Each
+nothing is pushed. It is all or nothing: a name or pattern that matches no
+branch, a branch with no commits beyond the base, a branch carrying commits
+that are on another branch but not in the base (it was cut from a newer
+commit), or a conflict stops the build before anything is built. Each
 included branch and its tip commit is listed in `build-manifest.txt`.
 `build-image.sh` refuses `--push` together with `--security-branches`, so an
 image with unreleased fixes only reaches a registry by a deliberate manual
 push. Package names, versions and changelog do not mention the fixes.
 
-Uploading a set built with `--security-branches` discloses the fixes: the
+Publishing a set built with `--security-branches` discloses the fixes: the
 packages carry the patched Perl modules as plain text, and anyone who gets
 them can diff them against the previous release.
-
