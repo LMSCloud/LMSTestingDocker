@@ -46,6 +46,9 @@ neither appears in our versions.
 - The output goes to `out/debian/`, which the build empties first.
 - `DEBUG=1` turns on bash tracing inside the build container.
 
+To build on a Debian machine with pbuilder instead, see
+[pbuilder.md](pbuilder.md).
+
 `tools/build-image.sh --with-l10n` runs the same Phase A and then builds the
 KTD image (Phase B); `--skip-phase-a` reuses the packages already in
 `out/debian/` (their version must match `--koha-version`).

@@ -71,6 +71,8 @@ For a KTD dev image instead:
   installing them on instance hosts
 - [docs/images.md](docs/images.md): image tags, running the KTD image, its
   environment variables, git worktrees
+- [docs/pbuilder.md](docs/pbuilder.md): building the packages with pbuilder
+  instead of Phase A
 
 ## Layout
 
