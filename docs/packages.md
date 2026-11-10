@@ -13,6 +13,7 @@ Phase A writes to `out/debian/`, which it empties first.
 | `koha-l10n_<version>-<revision>_all.deb` | Translations (PO files), only with `--with-l10n` |
 | `koha-core`, `koha`, `koha-full`, `koha-deps`, `koha-perldeps` | Alternative and meta packages; not needed by the images or instance hosts |
 | `koha_<version>.orig.tar.gz` | The exact source; kept privately, not uploaded (see [release.md](release.md#rebuilding-a-set)) |
+| `*.buildinfo` | The package versions of the build environment, as dpkg-buildpackage records them; kept with the set, not uploaded |
 | `build-manifest.txt` | Where the packages came from (see [release.md](release.md#build-manifest)) |
 
 ## Identity

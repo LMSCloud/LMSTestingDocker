@@ -167,8 +167,11 @@ if [[ "${built_maintainer}" != "${PACKAGE_MAINTAINER}" ]]; then
     exit 1
 fi
 
+# build-koha.sh leaves the .buildinfo (the package versions of the build
+# environment) where dpkg-buildpackage wrote it, next to the clone
 shopt -s nullglob
-artifacts=(/tmp/debian/*.deb /tmp/debian/*.changes /tmp/debian/*.tar.gz /tmp/debian/*.dsc)
+artifacts=(/tmp/debian/*.deb /tmp/debian/*.changes /tmp/debian/*.tar.gz /tmp/debian/*.dsc
+           "${BUILD_DIR}"/*.buildinfo)
 shopt -u nullglob
 if [[ ${#artifacts[@]} -eq 0 ]]; then
     echo "Error: no build artifacts found in /tmp/debian"

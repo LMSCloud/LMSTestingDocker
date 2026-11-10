@@ -50,7 +50,7 @@ if [[ "${built_maintainer}" != "${PACKAGE_MAINTAINER}" ]]; then
 fi
 
 echo "[3/3] Copying outputs..."
-cp ../koha-l10n_*.deb ../koha-l10n_*.changes /output/
+cp ../koha-l10n_*.deb ../koha-l10n_*.changes ../koha-l10n_*.buildinfo /output/
 {
     echo "l10n: ${L10N_BRANCH} ${SOURCE_SHA}"
     echo "l10n_tree: $(git rev-parse "${SOURCE_SHA}^{tree}")"
