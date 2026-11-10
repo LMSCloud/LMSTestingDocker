@@ -201,9 +201,10 @@ branch, a branch with no commits beyond the base, a branch carrying commits
 that are on another branch but not in the base (it was cut from a newer
 commit), or a conflict stops the build before anything is built. Each
 included branch and its tip commit is listed in `build-manifest.txt`.
-`build-image.sh` refuses `--push` together with `--security-branches`, so an
-image with unreleased fixes only reaches a registry by a deliberate manual
-push. Package names, versions and changelog do not mention the fixes.
+`build-image.sh` refuses `--push` together with `--security-branches`, and
+`build-ktd-image.sh` refuses `--push` when the manifest next to the package
+lists security branches or is missing, so an image with unreleased fixes only
+reaches a registry by a deliberate manual push. Package names, versions and changelog do not mention the fixes.
 
 Publishing a set built with `--security-branches` discloses the fixes: the
 packages carry the patched Perl modules as plain text, and anyone who gets

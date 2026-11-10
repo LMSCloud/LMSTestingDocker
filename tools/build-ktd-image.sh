@@ -51,7 +51,8 @@ Optional:
   --deb-dir DIR             Directory containing .deb file (default: ${DEB_DIR})
   --registry REGISTRY       Image registry prefix (default: ${REGISTRY},
                             also overridable via LMS_REGISTRY env var)
-  --push                    Push image after build
+  --push                    Push image after build; refused if the package's
+                            build-manifest.txt lists security branches or is missing
   -h, --help                Show this help
 
 Example:
@@ -163,6 +164,23 @@ if [[ "${KOHA_PACKAGE}" != koha-common_${KOHA_VERSION}-*.deb ]]; then
     exit 1
 fi
 echo "Using package: ${KOHA_PACKAGE}"
+
+# An image with unreleased security fixes must not reach the registry by
+# accident, however the .deb got here (--skip-phase-a, or this script on its
+# own): pushing it stays a deliberate, manual docker push. The manifest is
+# what says which fixes a package carries, so no manifest, no push.
+if [[ -n "${PUSH}" ]]; then
+    MANIFEST="${DEB_DIR}/build-manifest.txt"
+    if [[ ! -f "${MANIFEST}" ]]; then
+        echo "Error: --push needs ${MANIFEST} to show the package has no security branches" >&2
+        exit 1
+    fi
+    if grep -q '^security: ' "${MANIFEST}"; then
+        echo "Error: --push is refused: the package was built with security branches:" >&2
+        sed -n 's/^security: /  /p' "${MANIFEST}" >&2
+        exit 1
+    fi
+fi
 
 # The exact Debian version string of the .deb we are about to bake in. Passed to
 # the Dockerfile as KOHA_DEB_VERSION so the install step can pin to it and assert
