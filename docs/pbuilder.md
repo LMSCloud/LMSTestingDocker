@@ -16,6 +16,36 @@ community's packages (debhelper level 9, community's maintainer, a
 Unreleased security fixes go in by hand, as described under
 [Unreleased security fixes](#unreleased-security-fixes) in step 3.
 
+## Environment
+
+Steps 1 to 3 and the manifest in step 4 run on the Debian host, as a user
+with sudo, in one bash shell: later steps use the variables earlier ones
+set. Only the second half of step 1 runs inside the chroot. Steps 2 and 3
+never enter it: `build-git-snapshot` runs on the host and starts pbuilder
+by itself.
+
+| Step | Where | Directory | Variables |
+|---|---|---|---|
+| 1. Chroot | host, then inside the chroot | any | |
+| 2. koha-l10n | host | `$OUT/koha-l10n` | sets `VER`, `MAINT`, `OUT` |
+| 3. koha-common | host | `$OUT/koha` | sets `BASE`; uses `VER`, `MAINT`, `OUT` |
+| 4. Manifest | host | `$OUT/koha` | `VER`, `OUT`, `BASE` |
+| 4. Checks | any machine with Docker | a checkout of this repo | `OUT` (a copy of it) |
+
+In a new shell, set them again before going on, `BASE` included:
+
+```bash
+VER=25.11.10lmscloud<N>-<rev>
+MAINT="LMSCloud GmbH <info@lmscloud.de>"
+OUT=~/build/$VER
+BASE=$(cat "$OUT/base")    # saved by step 3
+```
+
+`/path/to/Koha-LMSCloud` and `/path/to/koha-l10n` are checkouts on the
+Debian host. Steps 2 and 3 clone their local branches, so whatever the set
+needs has to be in those checkouts first, including security fix branches
+that are on no remote (see step 3).
+
 ## 1. Set up the chroot (once)
 
 On a Debian host (bookworm or later):
@@ -83,6 +113,7 @@ host without the chroot. Build from a throwaway clone, so the version change
 never reaches the checkout:
 
 ```bash
+# Host, any directory
 VER=25.11.10lmscloud<N>-<rev>
 MAINT="LMSCloud GmbH <info@lmscloud.de>"
 OUT=~/build/$VER && mkdir -p "$OUT"
@@ -105,21 +136,46 @@ Again from a throwaway clone of the branch, so only committed code goes in:
 `build-git-snapshot` builds the working tree as it is.
 
 ```bash
+# Host, same shell as step 2
 git clone --shared --branch master /path/to/Koha-LMSCloud "$OUT/koha"
 cd "$OUT/koha"
-BASE=$(git rev-parse HEAD)
+BASE=$(git rev-parse HEAD) && echo "$BASE" > "$OUT/base"
 ```
+
+`BASE` is the build branch's commit before any security fix is applied. The
+fix ranges below start from it, and the manifest records it as `base` (step
+4): after cherry-picks, `HEAD` is a commit that exists only in this clone,
+so `$OUT/base` keeps the value for a new shell.
 
 ### Unreleased security fixes
 
 Skip this for a set without them. Fixes that are not on the build branch
-come from branches of the same checkout, each cut from a commit the base
-contains; the clone sees them as `origin/<branch>`. A branch that carries all
-fixes on top of the base, such as a release candidate, counts as one branch.
-Cherry-pick each branch's commits onto the base in name order, as Phase A
-does, and record them for the manifest:
+come from branches of `/path/to/Koha-LMSCloud` on the Debian host, each cut
+from a commit the base contains. The throwaway clone's `origin` is that
+checkout, so its local branches appear there as `origin/<branch>`. A branch
+that carries all fixes on top of the base, such as a release candidate,
+counts as one branch.
+
+Fix branches are usually on no remote, so a checkout on the Debian host
+does not have them until they are copied over, for example as a bundle:
 
 ```bash
+# Where the branches are, in the Koha-LMSCloud checkout
+git bundle create /tmp/fixes.bundle <branch> <branch> ^<base-commit>
+
+# On the Debian host, in /path/to/Koha-LMSCloud
+git fetch /path/to/fixes.bundle '<branch>:<branch>' '<branch>:<branch>'
+```
+
+The bundle holds the fixes as plain source: copy it only between machines
+that may have them, and delete it after the fetch.
+
+Then cherry-pick each branch's commits onto the base in name order, as
+Phase A does, and record them for the manifest:
+
+```bash
+# Host, in $OUT/koha, same shell as above (needs BASE and OUT)
+cd "$OUT/koha"
 SECURITY="<branch> <branch>"    # in name order
 : > "$OUT/security.txt"
 for b in $SECURITY; do
@@ -150,6 +206,8 @@ done
 ### Build
 
 ```bash
+# Host, in $OUT/koha (needs VER, MAINT, OUT)
+cd "$OUT/koha"
 # What Phase A sets: our maintainer, and debhelper level 11 (see packages.md)
 sed -i "s|^Maintainer: .*|Maintainer: $MAINT|" debian/control
 echo 11 > debian/compat
@@ -173,6 +231,7 @@ sudo env DEB_BUILD_OPTIONS="nocheck parallel=1" \
 Check what came out:
 
 ```bash
+# Host, any directory
 dpkg-deb -f "$OUT/koha-common_${VER}_all.deb" Version Maintainer
 dpkg-deb -f "$OUT/koha-l10n_${VER}_all.deb" Version Maintainer
 ```
@@ -183,6 +242,7 @@ The checks in [release.md](release.md#3-check-the-set) read the manifest
 Phase A writes. Write it for this build:
 
 ```bash
+# Host, in $OUT/koha (needs VER, OUT, BASE)
 cd "$OUT/koha"
 {
     echo "koha_version: ${VER%-*}"
@@ -198,10 +258,14 @@ cd "$OUT/koha"
 } > "$OUT/build-manifest.txt"
 ```
 
-Then run the same checks from this repo, pointing them at the output
-directory:
+Then run the same checks from a checkout of this repo, on a machine with
+Docker, pointing them at the output directory. When that is another
+machine, copy `$OUT` there first (it holds the fixes, if any) and set
+`OUT` to the copy. `LMSC_SYNC_REPO` there needs the base commit:
 
 ```bash
+# Machine with Docker, in a checkout of this repo
+OUT=/path/to/copy/of/<VER>
 export LMSC_SYNC_REPO=/path/to/Koha-LMSCloud
 ./tools/build-ci-image.sh --deb-dir "$OUT"
 ./tools/test-modules.sh --image ghcr.io/lmscloudpauld/lmscloud-koha-ci:25.11.10-lmscloud<N>
