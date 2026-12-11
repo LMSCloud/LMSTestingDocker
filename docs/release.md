@@ -61,8 +61,9 @@ KTD image (Phase B); `--skip-phase-a` reuses the packages already in
 
 It installs both packages from `out/debian/` with apt on plain Debian with the
 community repository, the way a new host gets them, and sets up one instance
-(`kohadev`) at build time. The Koha `t/` directory comes from the commit in
-the build manifest. It needs a `--with-l10n` build.
+(`kohadev`) at build time. The Koha `t/` directory comes from the set's
+`orig.tar.gz`, so a kept set can be rebuilt as a CI image with `--deb-dir`
+and no checkout. It needs a `--with-l10n` build.
 
 Tags: `lmscloud-koha-ci:25.11.10-lmscloudN`, `…-<short commit>`, and the
 rolling `25.11.10`, which it moves locally (see [images.md](images.md#tags)).

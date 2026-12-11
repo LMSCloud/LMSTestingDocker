@@ -21,8 +21,9 @@ Usage: $0 [OPTIONS]
 
 Build the CI image: the koha-common and koha-l10n .debs from a Phase A
 output directory (built with --with-l10n), installed with apt, and one instance (kohadev) whose database is set up at
-build time. The Koha t/ directory comes from the commit in the directory's
-build-manifest.txt.
+build time. The Koha t/ directory comes from the directory's orig tarball,
+the source the packages were built from; without one, from the commit in
+build-manifest.txt in LMSC_SYNC_REPO.
 
 Optional:
   --deb-dir DIR             Phase A output directory (default: ${DEB_DIR})
@@ -31,11 +32,12 @@ Optional:
   -h, --help                Show this help
 
 Environment:
-  LMSC_SYNC_REPO            Path to the Koha-LMSCloud repository (required)
+  LMSC_SYNC_REPO            Path to the Koha-LMSCloud repository; needed only
+                            for an output directory without an orig tarball
   LMS_REGISTRY              Registry prefix for the tag (default: ${REGISTRY})
 
 Example:
-  LMSC_SYNC_REPO=~/Projects/lmsc/Koha-LMSCloud ./tools/build-ci-image.sh
+  ./tools/build-ci-image.sh --deb-dir out/release/<set>
 EOF
 }
 
@@ -65,11 +67,6 @@ if [[ -z "${PLATFORM}" ]]; then
     PLATFORM="$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')"
 fi
 
-if [[ -z "${LMSC_SYNC_REPO}" || ! -d "${LMSC_SYNC_REPO}/.git" ]]; then
-    echo "Error: LMSC_SYNC_REPO must point to the Koha-LMSCloud repository" >&2
-    exit 1
-fi
-
 MANIFEST="${DEB_DIR}/build-manifest.txt"
 if [[ ! -f "${MANIFEST}" ]]; then
     echo "Error: ${MANIFEST} not found; build the package with build-package.sh first" >&2
@@ -96,13 +93,24 @@ if [[ ! -f "${L10N_DEB}" ]]; then
     exit 1
 fi
 
-# t/ must come from the tree the package was built from. With security
-# branches the built tree is not the base commit's, so refuse rather than
-# ship tests that do not match the code.
-if [[ "$(git -C "${LMSC_SYNC_REPO}" rev-parse "${BASE_SHA}^{tree}")" != "${BUILT_TREE}" ]]; then
-    echo "Error: the package was not built from ${BASE_SHA} as is (built_tree ${BUILT_TREE});" >&2
-    echo "builds with --security-branches are not supported here" >&2
-    exit 1
+# t/ must come from the tree the package was built from. Phase A's orig
+# tarball is git archive of that tree, security branches included, so a set
+# is enough to rebuild its CI image. Without one, the checkout's base commit
+# serves, which matches only a build without security branches.
+ORIG="${DEB_DIR}/koha_${KOHA_VERSION}.orig.tar.gz"
+if [[ -f "${ORIG}" ]]; then
+    TESTS_FROM="${ORIG##*/}"
+else
+    if [[ -z "${LMSC_SYNC_REPO}" || ! -d "${LMSC_SYNC_REPO}/.git" ]]; then
+        echo "Error: ${ORIG} not found, and LMSC_SYNC_REPO does not point to the Koha-LMSCloud repository" >&2
+        exit 1
+    fi
+    if [[ "$(git -C "${LMSC_SYNC_REPO}" rev-parse "${BASE_SHA}^{tree}")" != "${BUILT_TREE}" ]]; then
+        echo "Error: the package was not built from ${BASE_SHA} as is (built_tree ${BUILT_TREE})," >&2
+        echo "and ${ORIG} is missing; t/ cannot be taken from the base commit" >&2
+        exit 1
+    fi
+    TESTS_FROM="${BASE_SHA} in ${LMSC_SYNC_REPO}"
 fi
 
 # Same tags as the KTD images, plus a commit-pinned alias of the first
@@ -124,11 +132,23 @@ cp "${PROJECT_ROOT}"/ci/Dockerfile "${PROJECT_ROOT}"/ci/setup-instance.sh "${PRO
 chmod +x "${CONTEXT}/setup-instance.sh" "${CONTEXT}/koha-ci-start"
 cp "${DEB}" "${CONTEXT}/koha-common.deb"
 cp "${L10N_DEB}" "${CONTEXT}/koha-l10n.deb"
-git -C "${LMSC_SYNC_REPO}" archive --format=tar -o "${CONTEXT}/koha-t.tar" "${BASE_SHA}" t
+if [[ -f "${ORIG}" ]]; then
+    SRC="${CONTEXT}.src"
+    rm -rf "${SRC}"
+    mkdir -p "${SRC}"
+    trap 'rm -rf "${CONTEXT}" "${SRC}"' EXIT
+    tar -xzf "${ORIG}" -C "${SRC}" --strip-components=1 "koha-${KOHA_VERSION}/t"
+    # macOS tar would add AppleDouble ._ files for the extended attributes
+    COPYFILE_DISABLE=1 tar -cf "${CONTEXT}/koha-t.tar" -C "${SRC}" t
+    rm -rf "${SRC}"
+else
+    git -C "${LMSC_SYNC_REPO}" archive --format=tar -o "${CONTEXT}/koha-t.tar" "${BASE_SHA}" t
+fi
 
 echo "=== Building CI image ==="
 echo "Package:  ${DEB_VERSION}"
 echo "Source:   ${BASE_SHA}"
+echo "Tests:    t/ from ${TESTS_FROM}"
 echo "Platform: ${PLATFORM}"
 echo "Image:    ${IMAGE} (${IMAGE_SHA_TAG})"
 echo ""
