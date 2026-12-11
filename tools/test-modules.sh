@@ -8,7 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Default values
 IMAGE=""
-PLATFORM="linux/arm64"
+# Empty: the Docker daemon's own platform, where build-ci-image.sh builds
+PLATFORM=""
 
 usage() {
     cat <<EOF
@@ -26,7 +27,8 @@ Required:
                             (e.g. ghcr.io/lmscloudpauld/lmscloud-koha-ci:25.11.09)
 
 Optional:
-  --platform PLATFORM       Platform to run (default: ${PLATFORM})
+  --platform PLATFORM       Platform to run (default: the Docker daemon's,
+                            e.g. linux/amd64)
   -h, --help                Show this help
 EOF
 }
@@ -52,6 +54,10 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [[ -z "${PLATFORM}" ]]; then
+    PLATFORM="$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')"
+fi
 
 if [[ -z "${IMAGE}" ]]; then
     echo "Error: --image is required" >&2

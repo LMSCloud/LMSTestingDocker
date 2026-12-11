@@ -10,7 +10,8 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # Default values
 FROM_IMAGE=""
 DEB_DIR="${PROJECT_ROOT}/out/debian"
-PLATFORM="linux/arm64"
+# Empty: the Docker daemon's own platform, where build-ci-image.sh builds
+PLATFORM=""
 
 usage() {
     cat <<EOF
@@ -28,7 +29,8 @@ Required:
 
 Optional:
   --deb-dir DIR             Phase A output with the new packages (default: ${DEB_DIR})
-  --platform PLATFORM       Platform to run (default: ${PLATFORM})
+  --platform PLATFORM       Platform to run (default: the Docker daemon's,
+                            e.g. linux/amd64)
   -h, --help                Show this help
 
 Example:
@@ -61,6 +63,10 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [[ -z "${PLATFORM}" ]]; then
+    PLATFORM="$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')"
+fi
 
 if [[ -z "${FROM_IMAGE}" ]]; then
     echo "Error: --from is required" >&2
