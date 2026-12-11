@@ -9,7 +9,9 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # Default values
 DEB_DIR="${PROJECT_ROOT}/out/debian"
-PLATFORM="linux/arm64"
+# Empty: the Docker daemon's own platform, so the image runs natively where
+# it is built
+PLATFORM=""
 REGISTRY="${LMS_REGISTRY:-ghcr.io/lmscloudpauld}"
 LMSC_SYNC_REPO="${LMSC_SYNC_REPO:-}"
 
@@ -24,7 +26,8 @@ build-manifest.txt.
 
 Optional:
   --deb-dir DIR             Phase A output directory (default: ${DEB_DIR})
-  --platform PLATFORM       Platform to build for (default: ${PLATFORM})
+  --platform PLATFORM       Platform to build for (default: the Docker
+                            daemon's, e.g. linux/amd64)
   -h, --help                Show this help
 
 Environment:
@@ -57,6 +60,10 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [[ -z "${PLATFORM}" ]]; then
+    PLATFORM="$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')"
+fi
 
 if [[ -z "${LMSC_SYNC_REPO}" || ! -d "${LMSC_SYNC_REPO}/.git" ]]; then
     echo "Error: LMSC_SYNC_REPO must point to the Koha-LMSCloud repository" >&2
