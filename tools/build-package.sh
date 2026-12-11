@@ -184,9 +184,14 @@ fi
 # silently cutting the build short after Koha's build-koha.sh returns
 echo "Starting build container (output may take a moment to appear)..."
 # A fixed hostname: the build records it in the package (koha-install-log),
-# and the container ID would differ on every build
+# and the container ID would differ on every build. The build runs as the
+# calling user, so on a Linux host git accepts the mounted checkout as its own
+# and the packages in the output directory belong to that user; HOME is any
+# directory that user can write to
 docker run --rm \
     --hostname koha-build \
+    --user "$(id -u):$(id -g)" \
+    -e "HOME=/tmp" \
     -e "PYTHONUNBUFFERED=1" \
     -e "DEBIAN_FRONTEND=noninteractive" \
     -e "DEBUG=${DEBUG:-}" \

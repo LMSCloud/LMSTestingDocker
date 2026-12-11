@@ -14,6 +14,7 @@ L10N_BRANCH="$2"
 BUILD_DIR=$(mktemp -d)
 echo "[1/3] Cloning branch ${L10N_BRANCH}..."
 git config --global --add safe.directory /workspace
+git config --global --add safe.directory /workspace/.git
 git clone --quiet --shared --no-tags --branch "${L10N_BRANCH}" /workspace "${BUILD_DIR}/koha-l10n"
 cd "${BUILD_DIR}/koha-l10n"
 SOURCE_SHA=$(git rev-parse HEAD)

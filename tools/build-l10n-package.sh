@@ -158,7 +158,10 @@ fi
 # the fork.
 trap 'rm -f "${OUTPUT_DIR}/.l10n-manifest"' EXIT
 
+# As the calling user, as in build-package.sh
 docker run --rm \
+    --user "$(id -u):$(id -g)" \
+    -e "HOME=/tmp" \
     -e "DEBIAN_FRONTEND=noninteractive" \
     -e "DEBUG=${DEBUG:-}" \
     -e "PACKAGE_MAINTAINER=${PACKAGE_MAINTAINER}" \

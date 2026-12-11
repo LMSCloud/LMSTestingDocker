@@ -31,7 +31,10 @@ echo "[1/6] Created build directory: ${BUILD_DIR}"
 # that claims to be a specific commit. The bind mount must stay in place for
 # the whole build: the alternates file points at it.
 echo "[2/6] Cloning branch ${KOHA_BRANCH} into build directory..."
+# The checkout may belong to another user than the one running the build; a
+# local clone checks the repository at /workspace/.git
 git config --global --add safe.directory /workspace
+git config --global --add safe.directory /workspace/.git
 git clone --quiet --shared --no-tags --branch "${KOHA_BRANCH}" /workspace ${BUILD_DIR}/workspace
 cd ${BUILD_DIR}/workspace
 echo "    Checked out $(du -sh . | cut -f1)"
