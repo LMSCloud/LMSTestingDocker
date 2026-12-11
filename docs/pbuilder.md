@@ -13,7 +13,8 @@ as written: pbuilder's and `build-git-snapshot`'s defaults are made for
 community's packages (debhelper level 9, community's maintainer, a
 `testing` changelog, koha-l10n at the fork's version).
 
-Not covered here: `--security-branches`. Build those with Phase A.
+Unreleased security fixes go in by hand, as described under
+[Unreleased security fixes](#unreleased-security-fixes) in step 3.
 
 ## 1. Set up the chroot (once)
 
@@ -106,6 +107,49 @@ Again from a throwaway clone of the branch, so only committed code goes in:
 ```bash
 git clone --shared --branch master /path/to/Koha-LMSCloud "$OUT/koha"
 cd "$OUT/koha"
+BASE=$(git rev-parse HEAD)
+```
+
+### Unreleased security fixes
+
+Skip this for a set without them. Fixes that are not on the build branch
+come from branches of the same checkout, each cut from a commit the base
+contains; the clone sees them as `origin/<branch>`. A branch that carries all
+fixes on top of the base, such as a release candidate, counts as one branch.
+Cherry-pick each branch's commits onto the base in name order, as Phase A
+does, and record them for the manifest:
+
+```bash
+SECURITY="<branch> <branch>"    # in name order
+: > "$OUT/security.txt"
+for b in $SECURITY; do
+    picks=$(git rev-list --reverse --no-merges "$BASE..origin/$b")
+    test -n "$picks" || { echo "$b has no commits beyond the base"; break; }
+    git -c user.name="pbuilder build" -c user.email="build@localhost" \
+        cherry-pick $picks || { git cherry-pick --abort; break; }
+    echo "security: $b $(git rev-parse "origin/$b") ($(git rev-list --count --no-merges "$BASE..origin/$b") commit(s))" \
+        >> "$OUT/security.txt"
+done
+```
+
+- All or nothing, as in Phase A: when a branch has no commits beyond the
+  base or does not apply cleanly, delete `$OUT` and rebase the branch
+  instead of building a partial set.
+- `$BASE..origin/<branch>` must list only the fixes. A branch cut from a
+  commit the base lacks carries the commits in between as well; rebase it
+  onto the base first.
+- The picks exist only in the throwaway clone. `$OUT/koha`, the source
+  package and its tarballs contain the fixes as plain source: keep `$OUT`
+  private until the fixes are disclosed. The changelog text and the
+  version do not name them.
+- The `security:` lines in the manifest (step 4) make
+  `build-ktd-image.sh` refuse `--push` for an image of this set.
+- Publishing the set discloses the fixes (see
+  [release.md](release.md#unreleased-security-fixes)).
+
+### Build
+
+```bash
 # What Phase A sets: our maintainer, and debhelper level 11 (see packages.md)
 sed -i "s|^Maintainer: .*|Maintainer: $MAINT|" debian/control
 echo 11 > debian/compat
@@ -143,7 +187,8 @@ cd "$OUT/koha"
 {
     echo "koha_version: ${VER%-*}"
     echo "deb_version: $VER"
-    echo "base: master $(git rev-parse HEAD)"
+    echo "base: master $BASE"
+    cat "$OUT/security.txt" 2>/dev/null
     echo "built_tree: $(git rev-parse 'HEAD^{tree}')"
     echo "packaging: pbuilder recipe (docs/pbuilder.md)"
     echo "builder: pbuilder bookworm chroot"
@@ -193,4 +238,4 @@ gets before it is published, and they look at:
 | Changelog text | `LMSCloud build of Koha-LMSCloud <branch> @ <commit>` | `New upstream release (<version>)` |
 | Source package | not built | built (`.dsc`), not published |
 | Manifest | written by the build | written by hand (step 4) |
-| Security branches | `--security-branches` | not covered |
+| Security branches | `--security-branches` | cherry-picked by hand (step 3) |
